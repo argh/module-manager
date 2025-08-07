@@ -1,0 +1,24 @@
+{
+  "name": "@versionzero/module-manager",
+  "version": "0.1.0",
+  "description": "Library for dependency and lifecycle management",
+  "main": "src/module-manager.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "mocha --timeout 0 --ui bdd --recursive --exit",
+    "test:coverage": "c8 mocha --timeout 0 --ui bdd --recursive --exit"
+  },
+  "devDependencies": {
+    "c8": "^8.0.1",
+    "mocha": "^10.2.0"
+  },
+  "type": "module",
+  "author": "rg",
+  "license": "ISC",
+  "dependencies": {
+    "@versionzero/configurator": "^0.1.1-main.0",
+    "@versionzero/logger": "^0.1.0"
+  }
+}
