@@ -5,7 +5,6 @@ import { ModuleError } from './module-error.js';
  * @typedef {string|Function|{ModuleClass:Function, [options]:object}} ModuleReference
   */
 
-
 /**
  * @typedef ModuleOptions
  * @property {string} name - Name of the module (will derive from ModuleClass if not set)

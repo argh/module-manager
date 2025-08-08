@@ -86,10 +86,13 @@ class InformalGreetingProvider extends GreetingProvider {
 // Intermediary Greeter module to demonstrate dependencies and configuration
 
 class Greeter {
-  static moduleConfigurables = [
-    {field: 'provider', type: 'JustAnotherGreetingProvider', required: true, flagHint: 'p' , description: 'select a greeting type'},
-    {field: 'capitalize', type: 'boolean', default: false, required: false, description: 'flag to request the greeting be capitalized'},
-  ]
+  static moduleInfo = {
+    configurables: [
+      {field: 'provider', type: 'JustAnotherGreetingProvider', required: true, flagHint: 'p', description: 'select a greeting type'},
+      {field: 'capitalize', type: 'boolean', default: false, required: false, description: 'flag to request the greeting be capitalized'}
+    ],
+    references: [FormalGreetingProvider, InformalGreetingProvider]  // these will get registered...
+  }
 
   provider;
   capitalize;
@@ -129,9 +132,6 @@ class AdvancedWelcomeApp extends AppModule {
 }
 
 await new ModuleManager()
-  .register(FormalGreetingProvider)
-  .register(FormalGreetingProvider)
-  .register(InformalGreetingProvider)
   .register(Greeter)
 //  .register(Logger)
   .register(AdvancedWelcomeApp)

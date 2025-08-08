@@ -4,10 +4,6 @@ import { setTimeout } from 'node:timers/promises';
 import { Configurator, ConfigurationSchema } from '@versionzero/configurator';
 import { ConfigurationSource } from '@versionzero/configurator/sources';
 import { deepMerge, toCamelCase, toKebabCase } from '@versionzero/configurator/utils';
-import { getModuleConfigurables } from './get-module-configurables.js';
-import { guessModuleConfigurables } from './guess-module-configurables.js';
-import { processConfigurables } from './process-configurables.js';
-import { getModuleSetting } from './get-module-setting.js';
 import { ModuleError, TimeoutError } from './module-error.js';
 import { ModuleDefinition } from './module-definition.js';
 
@@ -45,7 +41,7 @@ export class ModuleManager extends ConfigurationSource
    */
 
   /**
-   * @typedef ModuleDefinition - TODO - make this into a class
+   * @typedef ModulxxxxeDefinition - TODO - make this into a class
    * @property {string} name - Name of the module.
    * @property {Set<string>} [dependencies] - List of module names that this module depends on.
    * @property {object} [instance] - Resolved singleton instance associated with the module
@@ -288,13 +284,13 @@ export class ModuleManager extends ConfigurationSource
       return instanceModule.instance;
     }
 
-    if (!this.configurator.types.getType(providedName)) {
+    if (!this.configurator.types.hasType(providedName)) {
       this.configurator.types.defineType(providedName, instanceResolver, moduleInstanceTypeOptions);
     }
 
     const moduleListTypeOptions = {moduleManager: {type: 'provided-list', dependencies: new Set()}};
 
-    if (!this.configurator.types.getType(`[${providedName}]`)) {
+    if (!this.configurator.types.hasType(`[${providedName}]`)) {
       this.configurator.types.defineType(`[${providedName}]`, (value) => {
         if (value === '*' || value === '[*]' || (Array.isArray(value) && value.length === 1 && value[0] === '*') ) {
           value = [...providers];
@@ -520,25 +516,18 @@ export class ModuleManager extends ConfigurationSource
 
     for (let [path, field] of fieldPaths) {
       let typeName = field.type;
-      let isArray = false;
-
-      if (typeName.startsWith('[') && typeName.endsWith(']')) {
-        typeName = typeName.substring(1, typeName.length - 1);
-        isArray = true;
-      }
 
       let type = configurator.types.getType(typeName);
       if (!type) {
         continue;
       }
-
-      if (type.typeOptions?.moduleManager?.type === 'module' && this._modules.has(typeName)) {
+      if (type.typeOptions.moduleManager?.type === 'module' && this._modules.has(typeName)) {
         fieldValues.set(path, typeName);
       }
-      else if (type.typeOptions?.moduleManager?.type === 'resolver') {
+      else if (type.typeOptions.moduleManager?.type === 'resolver') {
         fieldValues.set(path, typeName);
       }
-      else if (type.typeOptions?.moduleManager?.type === 'provided') {
+      else if (type.typeOptions.moduleManager?.type === 'provided') {
         const providers = this._provided.get(typeName);
         if (providers && providers.size === 1) {
           // special case a default assignment if there is exactly one provider for this type
@@ -546,11 +535,10 @@ export class ModuleManager extends ConfigurationSource
           fieldValues.set(path, providerName);
         }
       }
-      else if (type.typeOptions?.moduleManager?.type === 'constant') {
+      else if (type.typeOptions.moduleManager?.type === 'constant') {
         fieldValues.set(path, true);
       }
     }
-    // todo - deal with isArray=true ?
     return fieldValues;
   }
 

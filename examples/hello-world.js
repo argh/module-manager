@@ -17,14 +17,9 @@ class WelcomeApp {
   }
 }
 
-let foo = {
-  bar: 'baz'
-}
-
 await new ModuleManager()
-  .registerInstance(foo, {name: 'foo-object'} )
-          .register(WelcomeApp)
-          .run({ argv: [ '--message', 'hello world' ] })
+  .register(WelcomeApp)
+  .run({ argv: [ '--message', 'hello world' ] })
 
 // or..   .run( { env: { WELCOME_APP_MESSAGE: 'hello world' } })
 // or..   .run( { defaults: { welcomeApp: { message: 'hello world' }}})

@@ -13,7 +13,7 @@ class GreetingProvider {
   static moduleInfo = {
     configurables: [ {field: 'capitalize', type: 'boolean'} ],
     inject: true // adding an explicit request for injection because we're adding an init() that disables
-    // note that "provides" has been removed here!
+    // note that "provides" has been removed here, as we're going to handle it ourselves..
   }
   /** @type {boolean} - a simple flag to demonstrate injectable configuration */
   capitalize = false;
@@ -57,6 +57,7 @@ class Greeter {
     {field: 'greetingProvider', type: 'GreetingProvider', required: true},
     {field: 'initDelay', type: 'number', default: 1, validator: '$positive', required: true, advanced: true}
   ]
+  static moduleReferences = [FormalGreetingProvider, InformalGreetingProvider];
 
   /** @type {GreetingProvider} - configurable provider */
   greetingProvider;
@@ -120,13 +121,14 @@ class AdvancedWelcomeApp extends AppModule {
 }
 
 await new ModuleManager()
-  .register(FormalGreetingProvider)
-  .register(InformalGreetingProvider)
   .register(Greeter)
   .register(AdvancedWelcomeApp)
   .defineResolverType('GreetingProvider', (value, config, type) => {
     // note that resolvers get the global config, not the per-module view
-    if (value !== 'greeting-provider') {
+
+    // two different approaches; explicitly set a value, or set an unrelated flag
+    if (value !== type.typeName) {
+      // default value is its own name, so if it's not that, then it's been assigned to something.
       return value;
     }
     if (config.welcome?.informal === true) {
@@ -144,8 +146,8 @@ await new ModuleManager()
     {
       defaults: { greeter: { initDelay: 2000 }, moduleManager: { lifecycleTimeoutMillis: 2001 } },
       env: { WELCOME_RECIPIENT: 'peeps' },
-      //argv: [ '--informal=false' ]
-      argv: [ '--greeter-greeting-provider', 'formal-greeting']
+      argv: [ '--informal=false' ]
+      //argv: [ '--greeter-greeting-provider', 'formal-greeting']
     }
   )
 
