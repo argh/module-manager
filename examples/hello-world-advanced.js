@@ -33,7 +33,11 @@ class GreetingProvider {
     return capitalize ? this._greeting.toUpperCase() : this._greeting;
   }
 
-  /** @abstract - override in custom GreetingProviders */
+  /**
+   * @abstract - override in custom GreetingProviders
+   * @returns {string} - the greeting to use
+   * @private
+   */
   get _greeting() {
     throw new Error('not implemented');
   }
@@ -41,12 +45,16 @@ class GreetingProvider {
   /** @type {boolean} - fake little state flag set to demonstrate module lifecycle */
   running = false;
 
-  /** start - lifecycle method called after initialization is complete. */
+  /** start - lifecycle method called after initialization is complete.
+   * @returns {Promise<void>}
+   */
   async start() {
     this.running = true;
   }
 
-  /** stop - lifecycle method called after the main module (if any) has completed execution. */
+  /** stop - lifecycle method called after the main module (if any) has completed execution.
+   * @returns {Promise<void>}
+   */
   async stop() {
     this.running = false;
   }
@@ -94,9 +102,15 @@ class Greeter {
     references: [FormalGreetingProvider, InformalGreetingProvider]  // these will get registered...
   }
 
+  /** @type {GreetingProvider} - configurable provider */
   provider;
+  /** @type {boolean} - configurable flag to request capitalization */
   capitalize;
 
+  /**
+   * write a greeting
+   * @param {string} recipient
+   */
   greet(recipient) {
     const greeting = this.provider.getGreeting(this.capitalize);
     console.log(`${greeting} ${recipient}`);

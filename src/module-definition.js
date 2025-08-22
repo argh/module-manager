@@ -6,6 +6,13 @@ import { ModuleError } from './module-error.js';
   */
 
 /**
+ * @typedef ModuleSelection
+ * @property {string} selector
+ * @property {string} selection
+ * @property {ModuleClass|string} [module]
+  */
+
+/**
  * @typedef ModuleOptions
  * @property {string} name - Name of the module (will derive from ModuleClass if not set)
  * @property {Function} [ModuleClass] - class or factory function with static metadata
@@ -15,6 +22,7 @@ import { ModuleError } from './module-error.js';
  * @property {boolean} [managed] - True if the module manager created the module instance (false if pre-instantiated)
  * @property {boolean} [isMain] - True if this module is the main module
  * @property {[ModuleReference]} [references] - Array of referenced modules (typically internal dependencies) to register
+ * @property {[ModuleSelection]} [selections] - Array of module selections to register
 
  * @property {"full"|"module"} [config] - Set to "full" to pass the complete configuration to lifecycle methods.  The default is "module" to only pass the module-specific portion.
 
@@ -47,17 +55,14 @@ export class ModuleDefinition {
     }
     this.instance = options.instance;
     this.managed = options.managed ?? this._getModuleSetting('managed') ?? !!options.instance;
+    this.references = options.references ?? this._getModuleSetting('references') ?? [];
+    this.selections = options.selections ?? this._getModuleSetting('selections') ?? [];
 
     if (options.configurables === 'auto' || this._getModuleSetting('configurables') === 'auto') {
       this.configurables = this._guessModuleConfigurables() ?? [];
     }
     else {
       this.configurables = options.configurables ?? this._getModuleConfigurables() ?? [];
-    }
-    /** @type {[ModuleReference]} */
-    this.references = options.references ?? this._getModuleSetting('references') ?? [];
-    if (!Array.isArray(this.references)) {
-      this.references = [this.references];
     }
 
     this.config = options.config ?? this._getModuleSetting('config') ?? 'module';
@@ -153,8 +158,20 @@ export class ModuleDefinition {
           }
 
           if (key) {
+            if (configurable.type && (typeof configurable.type !== 'string')) {
+              const name = ModuleDefinition.getModuleSetting(configurable.type, 'name') ?? configurable.type.name;
+              if (name) {
+                const ModuleClass = configurable.type;
+                configurable.type = name;
+                this.references.push(ModuleClass);
+              }
+              else {
+                throw new ModuleError(`unable to determine module name for configurable ${configurable.type}`)
+              }
+            }
+
             if (!configurableMap.has(key)) {
-              configurableMap.set(key, configurable);
+              configurableMap.set(key, {...configurable});
             }
           }
         }

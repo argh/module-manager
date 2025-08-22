@@ -1,0 +1,121 @@
+# Module Manager
+
+`@versionzero/module-manager` is a library that helps support partitioning
+NodeJS applications into modular subsystems that follow [SOLID](https://en.wikipedia.org/wiki/SOLID)
+design principles. As applications grow in complexity, developers naturally
+break functionality into discrete modules to maintain code quality, testability,
+and team productivity. However, this architectural evolution introduces new
+challenges that can undermine the very benefits modularity is meant to provide.
+
+One challenge that emerges from a decoupled software architecture is that an
+ever-increasing number of components needs to be interconnected and managed at
+runtime. What starts as a few cleanly separated modules quickly becomes a web
+of interdependencies that must be carefully orchestrated. Configuration becomes
+scattered across multiple locations, making it difficult to understand how the
+system fits together. Dependencies between modules create implicit coupling that
+breaks encapsulation. And coordinating the startup and shutdown of various
+subsystems becomes increasingly fragile as the dependency graph grows.
+
+Application frameworks help by providing structure, but typically at the
+cost of introducing complex abstractions and dependencies. Heavy frameworks
+often dictate architectural patterns, lock you into specific ecosystems, and
+can make simple tasks unnecessarily complex. They solve the orchestration
+problem by imposing their own opinions about how your application should work.
+
+`ModuleManager` takes a less-opinionated "opt-in" services approach,
+focusing on three main pain points that emerge organically from modular
+architectures:
+
+- **Configuration management** - Allowing expressive configuration without breaking encapsulation
+- **Dependency injection** - Connecting modules without tight coupling
+- **Lifecycle management** - Coordinating startup, shutdown, and state transitions
+
+Rather than replacing your architectural choices, `ModuleManager` uses a lightweight
+convention-based approach that does not require deep integration, and can be incrementally
+enhanced as your application grows, preserving the flexibility that drove you toward modularity
+in the first place.
+
+## Example
+
+
+(For fully commented examples, see <https://github.com/argh/module-manager/main/tree/examples>)
+
+```js title="example.js"
+import { ModuleManager } from '@versionzero/module-manager';
+
+class GreetingProvider {
+  static moduleProvides = 'Greeting';
+
+  running = false;  
+  getGreeting(capitalize) {
+    if (!this.running) { throw new Error('not running'); }
+    return capitalize ? this._greeting.toUpperCase() : this._greeting;
+  }
+  get _greeting() { throw new Error('not implemented'); }
+  async start() { this.running = true; }
+  async stop() { this.running = false; }
+}
+
+class Formal extends GreetingProvider {
+  get _greeting() { return 'hello'; }
+}
+class Informal extends GreetingProvider {
+  static moduleName = 'informal';
+  get _greeting() { return 'hi'; }
+}
+
+class Greeter {
+  static moduleInfo = {
+    configurables: [
+      {field: 'provider', type: 'Greeting', required: true, flagHint: 'p', description: 'select a greeting type'},
+      {field: 'capitalize', type: 'boolean', default: false, required: false, description: 'flag to request the greeting be capitalized'}
+    ],
+    references: [Formal, Informal]  // these will get registered...
+  }
+  provider;
+  capitalize;
+
+  greet(recipient) {
+    const greeting = this.provider.getGreeting(this.capitalize);
+    console.log(`${greeting} ${recipient}`);
+  }
+}
+
+class App {
+  static moduleInfo = {
+    name: 'welcome',
+    configurables: [
+      {field: 'recipient', default: 'world'},
+      {field: 'greeter', type: 'Greeter', required: true}
+    ]
+  }
+  recipient = 'everyone';
+  greeter;
+
+  async main() {
+    this.greeter.greet(this.recipient);
+  }
+}
+
+await new ModuleManager()
+  .register(Greeter)
+  .register(App)
+  .run()
+```
+
+```aiignore
+export WELCOME_RECIPIENT=peeps
+% node app.js -p formal --gc
+HELLO PEEPS
+```
+
+## Full Documentation
+
+See <https://docs.v0.net/module-manager> for extended documentation.
+
+## Requirements
+- ESM Modules
+- Node 20.9.0+
+
+## License
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

@@ -3,7 +3,7 @@
 import { setTimeout } from 'node:timers/promises';
 import { Configurator, ConfigurationSchema } from '@versionzero/configurator';
 import { ConfigurationSource } from '@versionzero/configurator/sources';
-import { deepMerge, toCamelCase, toKebabCase } from '@versionzero/configurator/utils';
+import { deepMerge, deepValue, toCamelCase, toKebabCase } from '@versionzero/configurator/utils';
 import { ModuleError, TimeoutError } from './module-error.js';
 import { ModuleDefinition } from './module-definition.js';
 
@@ -120,6 +120,7 @@ export class ModuleManager extends ConfigurationSource
   /**
    * @typedef {object} ModuleOptions - optional (override) properties for registering a module.  Prefer the ModuleClass static metadata when feasible.
    * @property {string} [name] - Name of the module.  If not provided, the module name will be derived from module settings or the class name.
+   * @property {ConfigurationSchema} [schema] - Parent schema to link under
    * @property {Array<object>} [configurables] - List of configurable fields and children for schema definition.*
    * @property {string} [provides] - If specified, this module can fulfill a provider alias.*
    * @property {boolean} [lifecycle] - If false, this module will not have lifecycle methods called.
@@ -155,21 +156,24 @@ export class ModuleManager extends ConfigurationSource
 
     if (this._modules.has(moduleName)) {
       if (this._modules.get(moduleName).ModuleClass !== ModuleClass) {
+        // note that we're optimistically not checking other properties
         throw new ModuleError(`Module ${moduleName} already registered with a different ModuleClass`);
       }
       return this;
     }
 
-    for (let reference of moduleDefinition.references) {
-      if (typeof reference === 'function')
-      {
-        this.register(reference);
-      }
-      else if (typeof reference === 'object' && reference.ModuleClass) {
-        this.register(reference.ModuleClass, reference.options);
-      }
-      else {
-        throw new ModuleError(`Module ${moduleName} has unsupported reference ${reference}`);
+    if (moduleDefinition.references) {
+      const references = Array.isArray(moduleDefinition.references) ? moduleDefinition.references : [moduleDefinition.references];
+      for (let reference of references) {
+        if (typeof reference === 'function') {
+          this.register(reference);
+        }
+        else if (typeof reference === 'object' && reference.ModuleClass) {
+          this.register(reference.ModuleClass, reference.options);
+        }
+        else {
+          throw new ModuleError(`Module ${moduleName} has unsupported reference ${reference}`);
+        }
       }
     }
 
@@ -208,8 +212,73 @@ export class ModuleManager extends ConfigurationSource
     }
     const schemaOptions = {condition: options?.condition ?? (() => (this._modules.get(moduleName).instance !== undefined))};
 
-    moduleDefinition.schema = this.configurator.schema.child(toCamelCase(moduleName), schemaOptions)
-                                  .loadConfigurables(moduleDefinition.configurables);
+    if (options?.selector) {
+      schemaOptions.selector = options.selector;
+    }
+    if (options?.selection) {
+      schemaOptions.selection = options.selection;
+    }
+
+    let parentSchema = options?.schema ?? this.configurator.schema;
+
+    moduleDefinition.schema = parentSchema.child(toCamelCase(moduleName), schemaOptions)
+                                          .loadConfigurables(moduleDefinition.configurables);
+
+    if (moduleDefinition.selections) {
+      const selections = Array.isArray(moduleDefinition.selections) ? moduleDefinition.selections : [moduleDefinition.selections];
+      for (let selection of selections) {
+
+        if (typeof selection === 'function') {
+          selection = {module: selection}
+        }
+
+        if (!selection.selector) {
+          let selectors = Array.from(moduleDefinition.schema.fields.values()).filter(f => f.selector);
+          if (selectors.length === 0) {
+            throw new ModuleError(`Cannot determine implicit selector as Module ${moduleName} has no fields marked as a selector`)
+          }
+          else if (selectors.length > 1) {
+            throw new ModuleError(`Cannot determine implicit selector as Module ${moduleName} has multiple selector fields: ${parentSchema.fields.filter(f => f.selector).map(f => f.field).join(', ')}`)
+          }
+          selection.selector = selectors[0].field;
+        }
+
+        const selector = selection.selector;
+
+        if (!selector) {
+          throw new ModuleError(`Unable to determine selector for module ${moduleName} selections`)
+        }
+        const moduleReference = selection.module;
+
+        // Modules have their own condition that will override the selector/selection condition.
+        // This should normally be fine, but weird code that reuses the same module type in multiple
+        // places may behave in an unexpected manner.
+        //
+        // We attach the selection module schema as a child of this module's schema so that the selection
+        // fields are relative to the selector in the way that Configurator expects.
+        //
+        // The "selection" value is used by CommandLineSource but ignored otherwise.  :-/
+
+        const moduleOptions = {schema: moduleDefinition.schema, selector, selection: selection.selection}
+
+        let module;
+        if (typeof moduleReference === 'function') {
+          module = this.register(moduleReference, moduleOptions);
+        }
+        else if (typeof moduleReference === 'object' && moduleReference.ModuleClass) {
+          module = this.register(moduleReference.ModuleClass, {...moduleReference.options, ...moduleOptions});
+        }
+        else {
+          throw new ModuleError(`Module ${moduleName} has unsupported selection ${selection}`);
+        }
+
+
+
+
+      }
+
+
+    }
 
     this._modules.set(moduleName, moduleDefinition);
 
@@ -626,8 +695,9 @@ export class ModuleManager extends ConfigurationSource
         continue;
       }
 
-//      let moduleConfig = (def.isMainModule? config : config[toConstantCase(moduleName)]) ?? {};
-      let moduleConfig = config[toCamelCase(moduleName)] ?? {};
+      let moduleConfig = deepValue(config, moduleDefinition.schema.path);
+
+//      let moduleConfig = config[toCamelCase(moduleName)] ?? {};
 
       if (moduleDefinition.inject) {
         deepMerge(moduleDefinition.instance, moduleConfig)
@@ -662,13 +732,13 @@ export class ModuleManager extends ConfigurationSource
         await this.invokeMainMethod('main');
       }
       catch (error) {
-        console.error(error);
+        console.error(error.message);
       }
       await this.invokeLifecycleMethod('stop');
       await this.invokeLifecycleMethod('terminate');
     }
     catch (error) {
-      console.error(error);
+      console.error(error.message);
       throw error;
     }
 
