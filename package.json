@@ -1,13 +1,13 @@
 {
   "name": "@versionzero/module-manager",
   "version": "0.1.0",
-  "description": "Configuration, dependency injection, and lifecycle management for module applications",
-  "main": "src/module-manager.js",
+  "description": "Configuration, dependency injection, and lifecycle management for modular applications",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
   "engines": {
     "node": ">=20.9.0"
-  },
-  "directories": {
-    "test": "test"
   },
   "repository": {
     "type": "git",
@@ -31,7 +31,7 @@
     "mocha": "^10.2.0"
   },
   "type": "module",
-  "author": "rg",
+  "author": "argh",
   "license": "MIT",
   "dependencies": {
     "@versionzero/configurator": "0.1.1-main.10"
