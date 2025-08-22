@@ -1,6 +1,6 @@
 import { strict as assert } from 'assert';
 import { ModuleManager } from '../src/module-manager.js';
-import { ConfigurationSource } from '../../configurator/src/configuration-sources/configuration-source.js';
+import { ConfigurationSource } from '@versionzero/configurator';
 
 describe('ModuleManager - Configuration Sources Integration', function() {
   let moduleManager;
