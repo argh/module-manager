@@ -37,8 +37,7 @@ in the first place.
 
 ## Example
 
-
-(For fully commented examples, see <https://github.com/argh/module-manager/main/tree/examples>)
+(For fully commented examples, see <https://github.com/argh/module-manager/tree/main/examples>)
 
 ```js title="example.js"
 import { ModuleManager } from '@versionzero/module-manager';
@@ -81,12 +80,12 @@ class Greeter {
   }
 }
 
-class App {
+class WelcomeApp {
   static moduleInfo = {
     name: 'welcome',
     configurables: [
       {field: 'recipient', default: 'world'},
-      {field: 'greeter', type: 'Greeter', required: true}
+      {field: 'greeter', type: 'Greeter', hidden: true, required: true}
     ]
   }
   recipient = 'everyone';
@@ -99,14 +98,22 @@ class App {
 
 await new ModuleManager()
   .register(Greeter)
-  .register(App)
+  .register(WelcomeApp)
   .run()
 ```
 
 ```aiignore
-export WELCOME_RECIPIENT=peeps
-% node app.js -p formal --gc
-HELLO PEEPS
+% node welcome.js --help
+Usage: welcome [options]
+  --greeter-provider (-p) <formal|informal> - select a greeting type (required)
+  --greeter-capitalize (--gc) [true|false]  - flag to request the greeting be capitalized
+  --recipient (-r) <string-value>           - (default:world)
+
+% node welcome.js -p formal
+hello world
+% export WELCOME_RECIPIENT=peeps
+% node welcome.js -p informal --gc
+HI peeps
 ```
 
 ## Full Documentation

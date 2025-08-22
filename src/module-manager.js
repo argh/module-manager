@@ -353,6 +353,8 @@ export class ModuleManager extends ConfigurationSource
       return instanceModule.instance;
     }
 
+    moduleInstanceTypeOptions.valueDescription = () => { return Array.from(providers).join('|') };
+
     if (!this.configurator.types.hasType(providedName)) {
       this.configurator.types.defineType(providedName, instanceResolver, moduleInstanceTypeOptions);
     }

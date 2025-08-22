@@ -125,7 +125,7 @@ class AdvancedWelcomeApp extends AppModule {
     name: 'welcome',
     configurables: [
       {field: 'recipient', default: 'world'},
-      {field: 'greeter', type: 'Greeter', required: true}
+      {field: 'greeter', type: 'Greeter', hidden: true, required: true}
     ]
   }
   recipient = 'everyone';
