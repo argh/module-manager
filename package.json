@@ -34,6 +34,6 @@
   "author": "argh",
   "license": "MIT",
   "dependencies": {
-    "@versionzero/configurator": "0.1.1-main.10"
+    "@versionzero/configurator": "0.1.1-main.11"
   }
 }
