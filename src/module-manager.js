@@ -7,8 +7,7 @@ import { deepMerge, deepValue, toCamelCase, toKebabCase } from '@versionzero/con
 import { ModuleError, TimeoutError } from './module-error.js';
 import { ModuleDefinition } from './module-definition.js';
 
-
-const LIFECYCLE_DEFAULT_TIMEOUT = 60 * 1000;
+const LIFECYCLE_DEFAULT_TIMEOUT = 30 * 1000;
 
 /**
  * @module ModuleManager
@@ -25,10 +24,9 @@ export class ModuleManager extends ConfigurationSource
     return {
       name: 'module-manager',
       configurables: [
-        { field: 'lifecycleTimeoutMillis', type: 'number', description: 'Timeout for lifecycle methods', default: 60000, validator: '$positive', hidden: true, advanced: true },
+        { field: 'lifecycleTimeoutMillis', type: 'number', description: 'timeout for lifecycle methods', default: LIFECYCLE_DEFAULT_TIMEOUT, validator: '$positive', hidden: true, advanced: true }
       ],
       inject: true
-
     }
   }
 
@@ -38,27 +36,6 @@ export class ModuleManager extends ConfigurationSource
    * @property {Configurator} [configurator] - Optional configurator instance to use.
    * @property {number} [sequence] - Optional sequence number override to use for configuration prioritization.
    * @property {string} [name] - Optional override name to use for this module.
-   */
-
-  /**
-   * @typedef ModulxxxxeDefinition - TODO - make this into a class
-   * @property {string} name - Name of the module.
-   * @property {Set<string>} [dependencies] - List of module names that this module depends on.
-   * @property {object} [instance] - Resolved singleton instance associated with the module
-   *
-   * @property {Function} [ModuleClass] - class or factory function with static metadata; presence indicates a "normal" module
-   * @property {function} [resolver] - function to call that will resolve to a (different) module instance.  presence indicates a "resolver" module.
-   *
-   * @property {boolean} [inject] - True if this module requests configuration injection.
-   * @property {boolean} [managed] - True if the module manager created the module instance (false if pre-instantiated)
-   * @property {boolean} [isMain] - True if this module is the main module
-
-   * @property {boolean} [lifecycle] - True if the module manager should call lifecycle methods on the instance.
-   * @property {string} [config] - Set to "full" to pass the complete configuration to lifecycle methods.  The default is to only pass the module-specific portion.
-   * @property {object} [schema] - Schema for this module.
-
-   * @property {string} [provides] - Service that this module provides; a resolver module will be created to find a matching provider - todo support multiple
-   * @property {Set<string>} [providers] - Used by resolver modules; the set of modules that provide a compatible service for resolution
    */
 
   /**
@@ -82,8 +59,11 @@ export class ModuleManager extends ConfigurationSource
     /** @type {Map<string,Set<string>>} - map of provider names to modules that match */
     this._provided = new Map();
 
+    this.abortController = new AbortController();
+
     // Self-register ourselves as a module
     this.registerInstance(this, {lifecycle: false});
+    this.registerInstance(this.configurator, {lifecycle: false});
   }
 
   /** @type {Configurator} - only a getter, it's read-only after construction */
@@ -161,15 +141,31 @@ export class ModuleManager extends ConfigurationSource
       }
       return this;
     }
+    const schemaOptions = {condition: options?.condition ?? (() => (this._modules.get(moduleName).instance !== undefined))};
+
+    if (options?.selector) {
+      schemaOptions.selector = options.selector;
+    }
+    if (options?.selection) {
+      schemaOptions.selection = options.selection;
+    }
+
+    let parentSchema = options?.schema ?? this.configurator.schema;
+
+    moduleDefinition.schema = parentSchema.child(toCamelCase(moduleName), schemaOptions)
+                                          .loadConfigurables(moduleDefinition.configurables);
+
 
     if (moduleDefinition.references) {
       const references = Array.isArray(moduleDefinition.references) ? moduleDefinition.references : [moduleDefinition.references];
       for (let reference of references) {
         if (typeof reference === 'function') {
-          this.register(reference);
+          this.register(reference, {schema: undefined});
         }
         else if (typeof reference === 'object' && reference.ModuleClass) {
-          this.register(reference.ModuleClass, reference.options);
+
+          let moduleOptions = {schema: reference.relative? moduleDefinition.schema : undefined, ...reference.options}
+          this.register(reference.ModuleClass, moduleOptions);
         }
         else {
           throw new ModuleError(`Module ${moduleName} has unsupported reference ${reference}`);
@@ -184,7 +180,9 @@ export class ModuleManager extends ConfigurationSource
       throw new ModuleError(`Cannot register "${moduleName}", a main module "${existingMainModule.name}" is already registered`);
     }
 
-    const typeOptions = {hidden: true, ...options, moduleManager: {type: 'module', moduleDefinition}};
+    const typeOptions = {internal: true, ...options, moduleManager: {type: 'module', moduleDefinition}};
+
+    typeOptions.format = () => { return moduleName }
 
     this.configurator.types.defineType(moduleName,
       (value) => {
@@ -210,19 +208,6 @@ export class ModuleManager extends ConfigurationSource
 //    todo - support multiple provides?
       this.defineProviderType(moduleDefinition.provides, moduleName);
     }
-    const schemaOptions = {condition: options?.condition ?? (() => (this._modules.get(moduleName).instance !== undefined))};
-
-    if (options?.selector) {
-      schemaOptions.selector = options.selector;
-    }
-    if (options?.selection) {
-      schemaOptions.selection = options.selection;
-    }
-
-    let parentSchema = options?.schema ?? this.configurator.schema;
-
-    moduleDefinition.schema = parentSchema.child(toCamelCase(moduleName), schemaOptions)
-                                          .loadConfigurables(moduleDefinition.configurables);
 
     if (moduleDefinition.selections) {
       const selections = Array.isArray(moduleDefinition.selections) ? moduleDefinition.selections : [moduleDefinition.selections];
@@ -271,13 +256,7 @@ export class ModuleManager extends ConfigurationSource
         else {
           throw new ModuleError(`Module ${moduleName} has unsupported selection ${selection}`);
         }
-
-
-
-
       }
-
-
     }
 
     this._modules.set(moduleName, moduleDefinition);
@@ -354,6 +333,10 @@ export class ModuleManager extends ConfigurationSource
     }
 
     moduleInstanceTypeOptions.valueDescription = () => { return Array.from(providers).join('|') };
+    moduleInstanceTypeOptions.format = (value) => {
+      let instanceModule = this.resolveModule(value);
+      return instanceModule?.name;
+    };
 
     if (!this.configurator.types.hasType(providedName)) {
       this.configurator.types.defineType(providedName, instanceResolver, moduleInstanceTypeOptions);
@@ -411,6 +394,11 @@ export class ModuleManager extends ConfigurationSource
     }
 
     const typeOptions = { moduleManager: {type: 'resolver', dependencies: new Set()}, valueDescription: 'module-name' }
+
+    typeOptions.format = (value) => {
+      let moduleDefinition = this.resolveModule(value);
+      return moduleDefinition?.name;
+    }
 
     this.configurator.types.defineType(moduleName,
       (value, config, type) => {
@@ -504,6 +492,7 @@ export class ModuleManager extends ConfigurationSource
   get instanceModules() {
     let results = new Map();
     let visited = new Set();
+    let main = new Map();
 
     // todo - Typed array fields aren't singletons, so we can't accurately determine dependencies by looking at
     //        the types alone.  Each field could technically have a different set of values!
@@ -511,9 +500,6 @@ export class ModuleManager extends ConfigurationSource
     //        share dependencies on the union of all values ever assigned to any of the fields.
 
     const visitType = typeName => {
-      if (!typeName) {
-        throw new Error('woops')
-      }
       if (typeName.startsWith('[') && typeName.endsWith(']')) {
         typeName = `${typeName.substring(1, typeName.length - 1).trim()}-list`;
       }
@@ -538,7 +524,13 @@ export class ModuleManager extends ConfigurationSource
         }
 
         visitConfigurables(moduleDefinition.configurables);
-        results.set(typeName, moduleDefinition);
+
+        if (moduleDefinition.isMainModule) {
+          main.set(typeName, moduleDefinition);  // save to ensure the main module is last
+        }
+        else {
+          results.set(typeName, moduleDefinition);
+        }
       }
       else if (this._provided.has(typeName)) {
         let providers = this._provided.get(typeName);
@@ -563,6 +555,11 @@ export class ModuleManager extends ConfigurationSource
     for (let [moduleName] of this._modules) {
       visitType(moduleName);
     }
+
+    // there should only be one at most, but this might change in the future.
+    main.forEach((moduleDefinition, moduleName) => {
+      results.set(moduleName, moduleDefinition);
+    })
     return results;
   }
 
@@ -687,13 +684,22 @@ export class ModuleManager extends ConfigurationSource
     if (promises.length === 0) {
       return;
     }
+
+    promises.push(new Promise(resolve => {
+      this.abortController.signal.addEventListener('abort', resolve, {once: true});
+    }));
+
     return Promise.race(promises);
   }
 
-  async initModules(config) {
+  async initModules(config, reload) {
 
     for (const [moduleName, moduleDefinition] of this.instanceModules) {
       if (!moduleDefinition.lifecycle) {
+        continue;
+      }
+
+      if (reload && !moduleDefinition.reload) {
         continue;
       }
 
@@ -713,37 +719,72 @@ export class ModuleManager extends ConfigurationSource
     }
   }
 
+  async configure(context) {
+    const mainModule = this.getMainModule();
+    if (mainModule) {
+      // should we require that a main module is registered?
+      this.resolve(mainModule.name);
+    }
+
+    let configureContext = {appName: mainModule?.name ?? 'app', ...context};
+    return await this.configurator.configure(configureContext, true);
+  }
+
 
   async run(context = {}) {
 
+    // It's up to the caller to handle errors.
+    this._runningContext = context;
+    this.abortController = new AbortController();
     try {
-      const mainModule = this.getMainModule();
-      if (mainModule) {
-        // should we require that a main module is registered?
-        this.resolve(mainModule.name);
-      }
-
-      let configureContext = {appName: mainModule?.name ?? 'app', ...context};
-      let config = await this.configurator.configure(configureContext, true);
-
-      // todo - loop over multiple main modules?
-
+      const config = await this.configure(context);
       await this.initModules(config);
-      await this.invokeLifecycleMethod('start');
-      try {
-        await this.invokeMainMethod('main');
-      }
-      catch (error) {
-        console.error(error.message);
-      }
-      await this.invokeLifecycleMethod('stop');
-      await this.invokeLifecycleMethod('terminate');
+      await this.invokeLifecycleMethod('start', {args: [this.abortController]});
+      await this.invokeMainMethod('main');
     }
     catch (error) {
-      console.error(error.message);
-      throw error;
+      this._exitError = error;
+      this._exitCode = 1;
     }
+    this.abortController.abort();
+    try {
+      await this.invokeLifecycleMethod('stop');
+    }
+    catch (error) {
+      if (!this._exitError) {
+        this._exitError = error;
+        this._exitCode = 1;
+        this.running = false;
+      }
+    }
+    delete this._runningContext;
+    await this.invokeLifecycleMethod('terminate', {args: [this._exitCode ?? 0, this._exitError]});
 
+    // Ideally, the app should have exited by now.  If not, we'll trust that the calling
+    // code will handle the error.
+
+    if (this._exitError) {
+      throw this._exitError;
+    }
+  }
+
+  async reload() {
+    if (!this._runningContext) {
+      throw new Error('not running, cannot reload');
+    }
+    const config = await this.configure(this._runningContext);
+
+    await this.initModules(config, true);
+  }
+
+  done(code = 0) {
+    this._exitCode = code;
+    this.abortController?.abort();
+  }
+  fatal(code, error) {
+    this._exitError = error;
+    this._exitCode = 1;
+    this.abortController?.abort();
   }
 
 }

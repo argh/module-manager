@@ -1,0 +1,51 @@
+{
+  "canvas": {
+    "width": 30
+  },
+  "turtle": {
+    "commands": [
+      {"type": "jump", "x": 15, "y": 12},
+      {"type": "face", "direction": "east"},
+      {"type": "penDown", "char": "●"},
+      {"type": "move", "steps": 1},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 2},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 3},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 4},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 5},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 6},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 7},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 8},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 9},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 10},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 11},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 12},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 13},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 14},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 15},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 16},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 17},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 18},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 19},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 20}
+    ]
+  }
+}

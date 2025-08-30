@@ -1,0 +1,14 @@
+{
+  "turtle": {
+    "commands": [
+      {"type": "penDown", "char": "█"},
+      {"type": "move", "steps": 8},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 8},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 8},
+      {"type": "turn", "direction": "right"},
+      {"type": "move", "steps": 8}
+    ]
+  }
+}

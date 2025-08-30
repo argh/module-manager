@@ -130,7 +130,7 @@ describe('ModuleManager - Provider Aliases', function() {
       moduleManager.register(FileLogger);
       moduleManager.register(ConsoleLogger);
 
-      moduleManager.defineResolverType('logger', (alias, config) => {
+      moduleManager.defineResolverType('TestLogger', (alias, config) => {
         if (config.app?.useFileLogging === true) {
           return 'file-logger';
         } else if (config.app?.useFileLogging === false) {
@@ -143,7 +143,7 @@ describe('ModuleManager - Provider Aliases', function() {
 
       class App {
         static moduleInfo = {
-          configurables: [{ field: 'logger', type: 'logger' }, {field: 'useFileLogging', type: 'boolean', default: false}],
+          configurables: [{ field: 'logger', type: 'TestLogger' }, {field: 'useFileLogging', type: 'boolean', default: false}],
           isMain: true
         };
 
@@ -172,7 +172,7 @@ describe('ModuleManager - Provider Aliases', function() {
       moduleManager = new ModuleManager();
       moduleManager.register(FileLogger);
       moduleManager.register(ConsoleLogger);
-      moduleManager.defineResolverType('logger', (alias, config) => {
+      moduleManager.defineResolverType('TestLogger', (alias, config) => {
         if (config.app?.useFileLogging === undefined) {
           return undefined;
         }

@@ -1,8 +1,4 @@
 import { ModuleManager } from '../src/module-manager.js';
-import { AppModule } from '../src/app-module.js';
-
-// Try uncommenting this line and the "register" line below.  Then run with --help advanced to show logging options:
-// import { Logger } from '@versionzero/logger';
 
 // Hello World, Enterprise Edition
 //
@@ -18,9 +14,7 @@ import { AppModule } from '../src/app-module.js';
 // in order to emphasize the expected calling contract.
 
 class GreetingProvider {
-  static moduleInfo = {
-    provides: 'JustAnotherGreetingProvider',
-  }
+  static moduleProvides = 'JustAnotherGreetingProvider'
 
   /** getGreeting - the public method that delegates to the per-implementation _greeting getter
    * @param {boolean} [capitalize] - a flag to request that the greeting be capitalized
@@ -99,7 +93,7 @@ class Greeter {
       {field: 'provider', type: 'JustAnotherGreetingProvider', required: true, flagHint: 'p', description: 'select a greeting type'},
       {field: 'capitalize', type: 'boolean', default: false, required: false, description: 'flag to request the greeting be capitalized'}
     ],
-    references: [FormalGreetingProvider, InformalGreetingProvider]  // these will get registered...
+    references: [ FormalGreetingProvider, InformalGreetingProvider ]
   }
 
   /** @type {GreetingProvider} - configurable provider */
@@ -117,10 +111,9 @@ class Greeter {
   }
 }
 
-// The app itself.  (The AppModule base class is an optional convenience class that provides some
-// commonly used capabilities like logging and signal handling.)
+// The app itself
 
-class AdvancedWelcomeApp extends AppModule {
+class AdvancedWelcomeApp {
   static moduleInfo = {
     name: 'welcome',
     configurables: [
@@ -145,18 +138,23 @@ class AdvancedWelcomeApp extends AppModule {
   }
 }
 
-await new ModuleManager()
-  .register(Greeter)
-//  .register(Logger)
-  .register(AdvancedWelcomeApp)
-  .run(
-    {
-      defaults: { greeter: { capitalize: false } },
-      env: { WELCOME_RECIPIENT: 'peeps' },
-      argv: [ /*'--help', 'advanced', */'-p', 'formal', '--gc'],
-    }
-  )
+try {
+  await new ModuleManager()
+    .register(Greeter)
+    .register(AdvancedWelcomeApp)
+    .run(
+      {
+        defaults: {greeter: {capitalize: false}},
+        env: {WELCOME_RECIPIENT: 'peeps'},
+        argv: [ /* '--help', */ '-p', 'informal', '--gc'],
+      }
+    )
 
 // As with the basic example, the context passed to "run" is overriding the process defaults for "argv" and "env", so
 // if you would like to try this example with the actual command line, clear those keys from the context object.
 // (Try running with --help to see the full set of available options!)
+}
+catch (error) {
+  console.error(`${error.name}: ${error.message}`);
+  process.exit(1);
+}

@@ -1,6 +1,5 @@
 "use strict";
 import { EventEmitter } from 'node:events';
-
 import { setTimeout } from 'node:timers/promises';
 
 /**
@@ -15,47 +14,29 @@ export class AppModule extends EventEmitter
       name: 'app',
       configurables: [
         {field: 'devMode', type: 'boolean', hidden: true},
-        {field: 'logger', type: 'Logger'},
-        {field: 'moduleManager', type: 'ModuleManager', hidden: true, system: true},
         {field: 'tickRate', type: 'number', default: 30000, hidden: true, advanced: true},
+        {field: 'logger', type: 'Logger', internal: true},
+        {field: 'moduleManager', type: 'ModuleManager', internal: true, required: true}
       ],
-      inject: true
+      inject: true,
+      isMain: true
     }
   }
-  static get moduleIsMain() {
-    return true;
-  }
+  logger = new DummyLogger();
   tickRate = 30000;
   devMode = false;
   running = false;
+  /** @type {ModuleManager} */
+  moduleManager = null;
 
-  abortController = new AbortController();
-
-  /** @type { (unknown) => void } */
-  _shutdown;
-
-  /** @type { Logger } */
-  logger;
-
-  constructor(appName) {
+  constructor() {
     super({captureRejections: true});
-    this.appName = appName;
 
-    this._shutdownPromise = new Promise(resolve => {
-      this._shutdown = resolve;
-    });
-
-    this.on('error', err => {
-      if (this.logger) {
-        this.logger.error(err);  // todo - move event setup to init?
-      }
-    })
+    this.hooksEnabled = true;
   }
 
-  async init(config) {
-    this.updateHooks();
-    this.config = config;
-
+  async init() {
+    // properties were injected, but let's check what the logger was set to...
     if (this.logger) {
       if (!this.logger.log
       || !this.logger.info
@@ -63,7 +44,7 @@ export class AppModule extends EventEmitter
       || !this.logger.error
       || !this.logger.fatal
       ) {
-        throw new Error('logger must implement log, info, warn, error, and fatal methods');
+        throw new Error('AppModule logger must implement log, info, warn, error, and fatal methods');
       }
     }
   }
@@ -72,241 +53,193 @@ export class AppModule extends EventEmitter
     // if you don't want to implement main, you can override this to have it called periodically
   }
 
-  async main() {
+  async start() {
+    const signal = this.moduleManager.abortController.signal;
+    if (this.running || signal.aborted) {
+      return;
+    }
     this.running = true;
-    if (!this.runningPromise) {
-      this.runningPromise = new Promise((resolve, reject) => {
-        this._resolve = resolve;
-        this._reject = reject;
-      }).finally(() => {
-        this.running = false;
-      });
-    }
-    let loop = () => {
-      this._tick().catch(err => {
-        if (this._reject) {
-          this._reject(err);
+    // noinspection ES6MissingAwait
+    (async () => {
+      try {
+        while (!signal.aborted) {
+          await this._tick();
+          await setTimeout(this.tickRate, null, {signal});
         }
-      })
+      }
+      catch (error) {
+        if (error.name !== 'AbortError') {
+          this.moduleManager.fatal(error, 1);
+        }
+      }
+    })();
+  }
 
-      Promise.race([setTimeout(this.tickRate, this.runningPromise)])
-             .finally(() => {
-               if (this.running) {
-                 //this.heartbeat();
-                 loop();
-               }
-             })
+  async main() {
+    if (this._mainPromise) {
+      return this._mainPromise;
     }
-    loop();
-
-    return Promise.resolve();
+    this._mainPromise = new Promise((resolve) => {
+      const signal = this.moduleManager.abortController.signal;
+      if (signal.aborted) {
+        resolve();
+      }
+      else {
+        signal.addEventListener('abort', resolve, {once: true});
+      }
+    })
+      .finally(() => {
+        delete this._mainPromise;
+      })
+    return this._mainPromise;
   }
 
   /**
-   * Signal application shutdown.
+   * Lifecycle stop hook
    */
-  stop() {
+  async stop() {
     if (this.running) {
       this.running = false;
-      this._shutdown();
+
+      const signal = this.moduleManager.abortController.signal;
+
+      if (!signal.aborted) {
+        signal.abort();
+      }
+    }
+    if (this._mainPromise) {
+      return this._mainPromise;
     }
   }
 
   /**
    * Lifecycle terminate hook.
-   */
-  async terminate() {
-    if (this.logger) {
-      this.logger.info('Application terminated');
-    }
-  }
-
-
-
-
-  /**
-   * Await application shutdown signal.
-   */
-  async waitForStop() {
-    await this._shutdownPromise;
-  }
-
-
-
-  done(code) {
-    this.abortController.abort();
-    this.exitCode = code || 0;
-    if (this._resolve) {
-      this._resolve();
-    }
-  }
-
-  /**
    *
-   * @param {Error} err
-   * @param {number} [code]
+   * The "main" module is the last to terminate, so it can set the process exit code.
    */
-  fatal(err, code) {
-    this.abortController.abort();
-    this.exitCode = code || 1;
-    if (this._reject) {
-      this._reject(err);
+  async terminate(exitCode = 0, error) {
+    if (error) {
+      this.logger.fatal({error}, 'Application terminated with error');
+      process.exit(exitCode);
+    }
+    else {
+      this.logger.info('Application terminated');
+      process.exit(exitCode);
     }
   }
-  async _ste(code) {
-    // ? if (this.runningPromise) {}
-    try {
-      await this.stop();
-    } catch (err) {
-      if (this.logger) {
-        this.logger.warn(err);
-      }
+
+  _handleUncaughtException(error) {
+    if (error && !(error instanceof Error)) {
+      error = new Error(error.toString());
     }
-    try {
-      await this.terminate();
-    } catch (err) {
-      if (this.logger) {
-        this.logger.warn(err);
-      }
+    this.logger.fatal({error}, 'Uncaught exception');
+    this.moduleManager?.fatal(1, error);
+  }
+
+  _handleUnhandledRejection(error, promise) {
+    if (error && !(error instanceof Error)) {
+      error = new Error(error.toString());
     }
-    process.exit(code);
+    this.logger.fatal({error, promise}, 'Unhandled rejection');
+    this.moduleManager?.fatal(1, error);
   }
 
-  _handleUncaughtException(err) {
-    if (this.logger) {
-      this.logger.fatal({err}, 'uncaught exception');
-    }
-
-    if (err && !(err instanceof Error)) {
-      err = new Error(err.toString());
-    }
-    this.fatal(err, 1);
-
-    //        this._ste(1);
+  _handleExitSignal(signal) {
+    this.logger.info(`[${signal}]`);
+    this.moduleManager?.done(0);
   }
+  _handleReloadSignal(signal) {
+    this.logger.info(`[${signal}]`);
 
-  _handleUnhandledRejection(err, promise) {
-    if (this.logger) {
-      this.logger.fatal('unhandled rejection', err, promise);
-    }
-    this.fatal(new Error('unhandled rejection'), 1);
-
-    //        this._ste(1);
-  }
-
-  _handleSIGINT() {
-    this.logger.info('[SIGINT]');
-    this.done(0);
-    //        this._ste(0);
-  }
-
-  _handleSIGTERM() {
-    this.logger.info('[SIGTERM]');
-    this.done(0);
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
-    void this._ste(0);
-  }
-
-  _handleSIGQUIT() {
-    this.logger.info('[SIGQUIT]');
-    this.done(0);
-    void this._ste(0);
-  }
-
-  _handleSIGUSR2() {
-    this.logger.info('[SIGUSR2]');
-
-    // FIXME / TODO
-
-    /*
-    let level;
-
-    if (this.savedLogLevel) {
-      level = formatLogLevel(this.savedLogLevel);
-      delete this.savedLogLevel;
-    } else {
-      level = formatLogLevel(LogLevel.TRACE);
-      this.savedLogLevel = this.log.level;
-    }
-
-    this.initModules({logLevel: level.toLowerCase()})
-        .then(() => {
-          this.log.info('set log level to ' + level);
-        })
-        .catch((err) => {
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-          this.log.error({err: err}, 'error reinitializing with new log level ' + level);
-        });
-
-     */
-  }
-
-  _handleSIGHUP() {
-    this.logger.info('[SIGHUP]');
-
-    // FIXME: initModules isn't on this class, it's on modulemanager
-    this.initModules()
+    this.moduleManager.reload()
         .then(() => {
           this.logger.info('re-initialization succeeded');
         })
-        .catch((err) => {
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-          this.logger.error({err: err}, 're-initialization failed');
-        });
+        .catch(error => {
+          this.logger.fatal({error}, 're-initialization failed');
+          this.moduleManager.fatal(1, error);
+        })
   }
 
-  updateHooks() {
-    if (this._unhandledRejectionHandler) {
-      process.removeListener('unhandledRejection', this._unhandledRejectionHandler);
-      delete this._unhandledRejectionHandler;
+  set hooksEnabled(value) {
+    if (value) {
+      this.enableHooks();
     }
-    if (this._uncaughtExceptionHandler) {
-      process.removeListener('uncaughtException', this._uncaughtExceptionHandler);
-      delete this._uncaughtExceptionHandler;
+    else {
+      this.disableHooks();
     }
-    if (this._sigintHandler) {
-      process.removeListener('SIGINT', this._sigintHandler);
-      delete this._sigintHandler;
-    }
-    if (this._sigtermHandler) {
-      process.removeListener('SIGTERM', this._sigtermHandler);
-      delete this._sigtermHandler;
-    }
-    if (this._sigquitHandler) {
-      process.removeListener('SIGQUIT', this._sigquitHandler);
-      delete this._sigquitHandler;
-    }
-    if (this._sigusr2Handler) {
-      process.removeListener('SIGUSR2', this._sigusr2Handler);
-      delete this._sigusr2Handler;
-    }
-    if (this._sighupHandler) {
-      process.removeListener('SIGHUP', this._sighupHandler);
-      delete this._sighupHandler;
-    }
+  }
+  get hooksEnabled() {
+    return this._hooksEnabled;
+  }
 
-    if (!this.devMode) {
-      /*
-      this._uncaughtExceptionHandler = this._handleUncaughtException.bind(this);
-      process.on('uncaughtException', this._uncaughtExceptionHandler);
-
-      this._unhandledRejectionHandler = this._handleUnhandledRejection.bind(this);
-      process.on('unhandledRejection', this._unhandledRejectionHandler);
-*/
-      this._sigintHandler = this._handleSIGINT.bind(this);
-      process.on('SIGINT', this._sigintHandler);
-
-      this._sigtermHandler = this._handleSIGTERM.bind(this);
-      process.on('SIGTERM', this._sigtermHandler);
-
-      this._sigquitHandler = this._handleSIGQUIT.bind(this);
-      process.on('SIGQUIT', this._sigquitHandler);
-
-      this._sigusr2Handler = this._handleSIGUSR2.bind(this);
-      process.on('SIGUSR2', this._sigusr2Handler);
-
-      this._sighupHandler = this._handleSIGHUP.bind(this);
-      process.on('SIGHUP', this._sighupHandler);
+  disableHooks() {
+    if (!this._hooksEnabled) {
+      return;
     }
+    this._hooksEnabled = false;
+
+    process.removeListener('unhandledRejection', this._unhandledRejectionHandler);
+    delete this._unhandledRejectionHandler;
+
+    process.removeListener('uncaughtException', this._uncaughtExceptionHandler);
+    delete this._uncaughtExceptionHandler;
+
+    process.removeListener('SIGINT', this._sigintHandler);
+    delete this._sigintHandler;
+
+    process.removeListener('SIGTERM', this._sigtermHandler);
+    delete this._sigtermHandler;
+
+    process.removeListener('SIGQUIT', this._sigquitHandler);
+    delete this._sigquitHandler;
+
+    process.removeListener('SIGHUP', this._sighupHandler);
+    delete this._sighupHandler;
+
+  }
+
+  enableHooks() {
+    if (this._hooksEnabled) {
+      return;
+    }
+    this._hooksEnabled = true;
+
+    this._uncaughtExceptionHandler = this._handleUncaughtException.bind(this);
+    process.on('uncaughtException', this._uncaughtExceptionHandler);
+
+    this._unhandledRejectionHandler = this._handleUnhandledRejection.bind(this);
+    process.on('unhandledRejection', this._unhandledRejectionHandler);
+
+    this._sigintHandler = this._handleExitSignal.bind(this);
+    process.on('SIGINT', this._sigintHandler);
+
+    this._sigtermHandler = this._handleExitSignal.bind(this);
+    process.on('SIGTERM', this._sigtermHandler);
+
+    this._sigquitHandler = this._handleExitSignal.bind(this);
+    process.on('SIGQUIT', this._sigquitHandler);
+
+    this._sighupHandler = this._handleReloadSignal.bind(this);
+    process.on('SIGHUP', this._sighupHandler);
   }
 }
+
+class DummyLogger {
+  log(...args) {
+    console.log(...args);
+  }
+  info(...args) {
+    console.log(...args);
+  }
+  warn(...args) {
+    console.warn('warning:', ...args);
+  }
+  error(...args) {
+    console.error('error:', ...args);
+  }
+  fatal(...args) {
+    console.error('fatal:', ...args);
+  }
+}
+

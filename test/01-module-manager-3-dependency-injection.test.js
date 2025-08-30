@@ -11,14 +11,14 @@ describe('ModuleManager - Dependency Injection', function() {
   describe('Module Dependencies', function() {
     it('should inject module dependencies based on type field', async function() {
       class MyLogger {
-        static moduleName = 'logger';
+        static moduleName = 'mylogger';
         log(message) { return message; }
       }
 
       class Service {
         static moduleInfo = {
           configurables: [
-            { field: 'logger', type: 'logger', required: true }
+            { field: 'logger', type: 'mylogger', required: true }
           ],
           isMain: true
         };
@@ -34,7 +34,7 @@ describe('ModuleManager - Dependency Injection', function() {
       await moduleManager.run({argv:[]});
 
       const service = moduleManager.resolve('service');
-      const logger = moduleManager.resolve('logger');
+      const logger = moduleManager.resolve('mylogger');
 
       assert(service.logger);
       assert.strictEqual(service.logger, logger);

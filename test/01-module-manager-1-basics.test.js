@@ -83,4 +83,6 @@ describe('ModuleManager - Basic Functionality', function() {
       assert.deepEqual(await moduleManager.configurator.types.resolveTypeValue('config'), { api: 'http://example.com' });
     });
   });
+
+
 });

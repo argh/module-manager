@@ -12,3 +12,4 @@ coverage/
 .nyc_output/
 .DS_Store
 .c8/
+examples/lifecycle-config.json

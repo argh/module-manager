@@ -37,7 +37,7 @@ in the first place.
 
 ## Example
 
-(For fully commented examples, see <https://github.com/argh/module-manager/tree/main/examples>)
+Let's write "Hello World" the hard way, but use `ModuleManager` to make it a little less painful:
 
 ```js title="example.js"
 import { ModuleManager } from '@versionzero/module-manager';
@@ -101,6 +101,7 @@ await new ModuleManager()
   .register(WelcomeApp)
   .run()
 ```
+We get automatic configuration management, and module instances dependency-injected where requested:
 
 ```aiignore
 % node welcome.js --help
@@ -116,13 +117,19 @@ hello world
 HI peeps
 ```
 
-## Full Documentation
+## Documentation
 
-See <https://docs.v0.net/module-manager> for extended documentation.
+See <https://docs.v0.net/module-manager> for full documentation of the `ModuleManager` API and architecture.  
+Commented example code can be found at <https://github.com/argh/module-manager/tree/main/examples>.
 
 ## Requirements
 - ESM Modules
 - Node 20.9.0+
+
+## See Also
+`ModuleManager` is a higher-level abstraction built on [`@versionzero/configurator`](https://github.com/argh/configurator)
+which has its own documentation at <https://docs.v0.net/configurator>.
+
 
 ## License
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

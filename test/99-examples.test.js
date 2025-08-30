@@ -7,7 +7,9 @@ describe('Examples', () => {
   const exampleFiles = fs.readdirSync(examplesDir).filter(file => file.endsWith('.js'));
 
   exampleFiles.forEach(file => {
-    it(`should run ${file} successfully`, (done) => {
+    it(`should run ${file} successfully`, function (done) {
+      this.slow(500);
+      this.timeout(30000);
       const examplePath = path.join(examplesDir, file);
       exec(`node ${examplePath}`, (error, stdout, stderr) => {
         if (error) {

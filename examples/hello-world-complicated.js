@@ -1,17 +1,17 @@
 import { setTimeout } from 'node:timers/promises';
 import { ModuleManager } from '../src/module-manager.js';
-import { AppModule } from '../src/app-module.js';
+import { Configurator, ConfiguratorError } from '@versionzero/configurator';
 
 // More complicated Hello World Example
 //
 // This is almost exactly the same as the "hello-world-advanced" example (read that one first),
 // but this one but demonstrates user-provided module resolution instead of relying on the built-in
-// "Provider Resolver".
+// "Provider Resolver".  To make that clear, we'll use the word "Style" in this example.
 
 /** Abstract base class for demonstrating module inheritance */
-class GreetingProvider {
+class GreetingStyle {
   static moduleInfo = {
-    configurables: [ {field: 'capitalize', type: 'boolean'} ],
+    configurables: [ {field: 'capitalize', type: 'boolean', inherit: true} ],
     inject: true // adding an explicit request for injection because we're adding an init() that disables
     // note that "provides" has been removed here, as we're going to handle it ourselves..
   }
@@ -42,61 +42,70 @@ class GreetingProvider {
   }
 }
 
-class FormalGreetingProvider extends GreetingProvider {
+class FormalGreetingStyle extends GreetingStyle {
   static moduleName = 'formal-greeting';
   get _greeting() { return 'hello'; }
 }
 
-class InformalGreetingProvider extends GreetingProvider {
+class InformalGreetingStyle extends GreetingStyle {
   static moduleName = 'informal-greeting';
   get _greeting() { return 'hi'; }
 }
 
 class Greeter {
   static moduleConfigurables = [
-    {field: 'greetingProvider', type: 'GreetingProvider', required: true},
+    {field: 'style', type: 'GreetingStyle', required: true, description: 'style of greeting', valueDescription: 'formal-greeting|informal-greeting',
+      validator: value => {
+      if (value instanceof GreetingStyle) {
+        return value;
+      }
+      else {
+        throw new Error(`not a GreetingStyle`)
+      }
+      }},
+    {field: 'capitalize', type: 'boolean', default: false, required: false, description: 'flag to request the greeting be capitalized'},
     {field: 'initDelay', type: 'number', default: 1, validator: '$positive', required: true, advanced: true}
   ]
-  static moduleReferences = [FormalGreetingProvider, InformalGreetingProvider];
+  static moduleReferences = [FormalGreetingStyle, InformalGreetingStyle];
 
-  /** @type {GreetingProvider} - configurable provider */
-  greetingProvider;
+  /** @type {GreetingStyle} - configurable provider */
+  style;
 
   /** @type {number} - configurable async fake work delay in milliseconds */
   initDelay = 1000;
 
   /**
    * @typedef GreeterConfig
-   * @property {GreetingProvider} [greetingProvider] - configurable provider
+   * @property {GreetingStyle} [style] - configurable provider
    * @property {number} [initDelay] - fake some work, configurable delay in milliseconds
    */
 
   /**
    * Asynchronous module initialization.  Note that the existence of this optional method
-   * disables implicit dependency injection for this module (can re-enable with module settings).
+   * disables implicit dependency injection for this module (can re-enable with "inject" module setting).
    * @param {GreeterConfig} config
    * @returns {Promise<void>}
    */
   async init(config) {
     this.initDelay = config.initDelay;
-    this.greetingProvider = config.greetingProvider;
+    this.style = config.style;
 
     await setTimeout(this.initDelay);  // pretend to do work
   }
 
   greet(recipient) {
-    const greeting = this.greetingProvider.getGreeting();
+    const greeting = this.style.getGreeting();
     console.log(`${greeting} ${recipient}`);
   }
 }
 
-class AdvancedWelcomeApp extends AppModule {
+class ComplicatedWelcomeApp {
   static moduleInfo = {
     name: 'welcome',
     configurables: [
-      {field: 'recipient', default: 'world'},
-      {field: 'greeter', type: 'Greeter', required: true},
-      {field: 'informal', type: 'boolean', default: false}
+      {field: 'recipient', default: 'world', description: 'who to greet'},
+      {field: 'greeter', type: 'Greeter', required: true, internal: true},
+      {field: 'informal', type: 'boolean', default: false, description: 'shorthand flag to request informal greeting'}
     ]
   }
   /** @type {string} - configurable recipient, module default or other configured value will get injected */
@@ -104,6 +113,20 @@ class AdvancedWelcomeApp extends AppModule {
   /** @type {Greeter} - configurable greeter, there is no default, must provide a value via configuration */
   greeter;
 
+  /**
+   * Initialization lifecycle method.  Note that the existence of this optional method
+   * disables implicit dependency injection for this module (can re-enable with "inject" module setting).
+   *
+   * In this case, we're explicitly handling dependency injection because we don't have a class
+   * property for the "informal" flag (it's a config-only convenience property).
+   *
+   * @param config
+   * @returns {Promise<void>}
+   */
+  async init(config) {
+    this.greeter = config.greeter;
+    this.recipient = config.recipient;
+  }
   /**
    * Main entry point.
    *
@@ -120,35 +143,52 @@ class AdvancedWelcomeApp extends AppModule {
   }
 }
 
-await new ModuleManager()
-  .register(Greeter)
-  .register(AdvancedWelcomeApp)
-  .defineResolverType('GreetingProvider', (value, config, type) => {
-    // note that resolvers get the global config, not the per-module view
+try {
+  await new ModuleManager({configurator: new Configurator({dumpEnabled: true})})
+    .register(Greeter)
+    .register(ComplicatedWelcomeApp)
+    .defineResolverType('GreetingStyle', (value, config, type) => {
+      // Note that resolvers get the global config, not the per-module view
 
-    // two different approaches; explicitly set a value, or set an unrelated flag
-    if (value !== type.typeName) {
-      // default value is its own name, so if it's not that, then it's been assigned to something.
-      return value;
-    }
-    if (config.welcome?.informal === true) {
-      return 'informal-greeting';
-    }
-    else if (config.welcome?.informal === false) {
-      return 'formal-greeting';
-    }
-    else {
-      return undefined;
-    }
+      // This (unusual) resolver handles two different approaches to resolution;
+      // 1. an explicitly set value (e.g. --ggp informal-greeting)
+      // 2. checking a separate convenience flag (--informal)
+      // You'd usually pick one strategy, or at least just emphasize one approach and mark the
+      // other field as "hidden" or "advanced" to avoid confusion.
 
-  })
-  .run(
-    {
-      defaults: { greeter: { initDelay: 2000 }, moduleManager: { lifecycleTimeoutMillis: 2001 } },
-      env: { WELCOME_RECIPIENT: 'peeps' },
-      argv: [ '--informal=false' ]
-      //argv: [ '--greeter-greeting-provider', 'formal-greeting']
-    }
-  )
+      if (value !== type.typeName) {
+        // The default value is its own type name, so if it's anything else, then there has been an assignment.
+        // We can return a string (which will itself be resolved) or a module instance (which will be used directly).
+        return value;
+      }
 
-//
+      if (config.welcome?.informal === true) {
+        return 'informal-greeting';
+      }
+      else if (config.welcome?.informal === false) {
+        return 'formal-greeting';
+      }
+      else {
+        return undefined;  // can't resolve yet (will retry until configuration stabilizes)
+      }
+
+    })
+    .run(
+      {
+        // try setting the lifecycle timeout close to the init delay to fake occasional timeout errors
+        // defaults: {greeter: {initDelay: 2000}, moduleManager: {lifecycleTimeoutMillis: 2001}},
+        env: {WELCOME_RECIPIENT: 'peeps'},
+        //argv: [ '--help', 'advanced' ]
+        //argv: [ '--informal=false' ]
+        argv: [ '--greeter-style', 'informal-greeting', '--gc']
+      }
+    )
+  process.exit(0);
+}
+catch (error) {
+  console.error(`${error.name}: ${error.message}`);
+  if (error instanceof ConfiguratorError) {
+    console.error('Run with --help for usage information.')
+  }
+  process.exit(1);
+}
