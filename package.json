@@ -2,10 +2,32 @@
   "name": "@versionzero/module-manager",
   "version": "0.1.1-main.3",
   "description": "Configuration, dependency injection, and lifecycle management for modular applications",
-  "type": "module",
-  "author": "Jolly Roger <argh@v0.net> (https://github.com/argh)",
   "license": "Apache-2.0",
+  "author": "Jolly Roger <argh@v0.net> (https://github.com/argh)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/argh/module-manager.git"
+  },
+  "keywords": [
+    "modules",
+    "configuration",
+    "dependency injection",
+    "lifecycle",
+    "argh",
+    "versionzero",
+    "v0"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "main": "src/index.js",
+  "files": [
+    "src/**",
+    "types/**",
+    "LICENSE",
+    "README.md"
+  ],
   "exports": {
     ".": {
       "default": "./src/index.js",
@@ -20,22 +42,6 @@
       "types": "./types/configuration-sources.d.ts"
     }
   },
-  "engines": {
-    "node": ">=20.9.0"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/argh/module-manager.git"
-  },
-  "keywords": [
-    "modules",
-    "configuration",
-    "dependency injection",
-    "lifecycle",
-    "argh",
-    "versionzero",
-    "v0"
-  ],
   "scripts": {
     "build:types": "tsc --declaration --emitDeclarationOnly",
     "test": "mocha --timeout 0 --ui bdd --recursive --exit",
