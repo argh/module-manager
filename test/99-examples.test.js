@@ -11,7 +11,9 @@ describe('Examples', () => {
       this.slow(500);
       this.timeout(30000);
       const examplePath = path.join(examplesDir, file);
-      exec(`node ${examplePath}`, (error, stdout, stderr) => {
+      exec(`node ${examplePath}`,
+        {env: { ...process.env, MODULE_MANAGER_TEST: true}},
+        (error, stdout, stderr) => {
         if (error) {
           console.log(`stdout: ${stdout}`);
           console.log(`stderr: ${stderr}`);

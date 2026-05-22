@@ -1,6 +1,6 @@
 import { strict as assert } from 'assert';
 import { ModuleManager } from '../src/module-manager.js';
-import { ConfigurationSource } from '@versionzero/configurator';
+import { ConfigurationSource, Schema } from '@versionzero/configurator';
 
 describe('ModuleManager - Configuration Sources Integration', function() {
   let moduleManager;
@@ -13,11 +13,10 @@ describe('ModuleManager - Configuration Sources Integration', function() {
     it('should load configuration from multiple sources', async function() {
       class TestModule {
         static moduleInfo = {
-          configurables: [
-            { field: 'option1', type: 'string', default: 'default1' },
-            { field: 'option2', type: 'string' },
-            { field: 'option3', type: 'string' }
-          ],
+          schema: new Schema()
+            .property('option1', new Schema('string').default('default1'))
+            .property('option2', new Schema('string'))
+            .property('option3', new Schema('string')),
           inject: true,
           isMain: true
         };
@@ -29,7 +28,7 @@ describe('ModuleManager - Configuration Sources Integration', function() {
           super({name: 'custom', sequence: 550}); // Between environment and arguments
         }
 
-        async _load(schema) {
+        async load(context, schema) {
           const values = new Map();
           values.set('testModule.option2', 'custom-value');
           return values;
@@ -54,7 +53,7 @@ describe('ModuleManager - Configuration Sources Integration', function() {
         ]
       });
 
-      const module = moduleManager.resolve('test-module');
+      const module = moduleManager.getModuleInstance('test-module');
       assert.equal(module.option1, 'from-defaults');
       assert.equal(module.option2, 'custom-value'); // From CustomSource
       assert.equal(module.option3, 'from-args');
@@ -63,12 +62,11 @@ describe('ModuleManager - Configuration Sources Integration', function() {
     it('should convert configuration values to the correct types', async function() {
       class TypedModule {
         static moduleInfo = {
-          configurables: [
-            { field: 'stringVal', type: 'string' },
-            { field: 'numberVal', type: 'number' },
-            { field: 'boolVal', type: 'boolean' },
-            { field: 'arrayVal', type: 'array' }
-          ],
+          schema: new Schema()
+            .property('stringVal', new Schema('string'))
+            .property('numberVal', new Schema('number'))
+            .property('boolVal', new Schema('boolean'))
+            .property('arrayVal', new Schema('array').property('*', new Schema('string'))),
           inject: true
         };
       }
@@ -80,11 +78,11 @@ describe('ModuleManager - Configuration Sources Integration', function() {
           '--typed-module-string-val', '42',
           '--typed-module-number-val', '42',
           '--typed-module-bool-val', 'true',
-          '--typed-module-array-val', 'a,b,c'
+          '--typed-module-array-val=a,b,c'
         ]
       });
 
-      const module = moduleManager.resolve('typed-module');
+      const module = moduleManager.getModuleInstance('typed-module');
       assert.strictEqual(typeof module.stringVal, 'string');
       assert.strictEqual(module.stringVal, '42');
 
@@ -107,7 +105,8 @@ describe('ModuleManager - Configuration Sources Integration', function() {
 
       class ServiceB {
         static moduleInfo = {
-          configurables: [{ field: 'serviceA', type: 'service-a' }]
+          schema: new Schema()
+            .property('serviceA', new Schema('service-a'))
         };
 
         init(config) {
@@ -124,22 +123,22 @@ describe('ModuleManager - Configuration Sources Integration', function() {
 
       await moduleManager.run({argv:[]});
 
-      const serviceB = moduleManager.resolve('service-b');
+      const serviceB = moduleManager.getModuleInstance('service-b');
       assert.equal(serviceB.getValue(), 'AB');
     });
 
     it('should handle circular dependencies gracefully', async function() {
       class CircularA {
         static moduleInfo = {
-          configurables: [{ field: 'refB', type: 'circular-b' }],
-          inject: true
+          schema: new Schema()
+            .property('refB', new Schema('circular-b'))
         };
       }
 
       class CircularB {
         static moduleInfo = {
-          configurables: [{ field: 'refA', type: 'circular-a' }],
-          inject: true
+          schema: new Schema()
+            .property('refA', new Schema('circular-a'))
         };
       }
 

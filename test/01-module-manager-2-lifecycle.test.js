@@ -1,5 +1,6 @@
 import { strict as assert } from 'assert';
 import { ModuleManager } from '../src/module-manager.js';
+import { Schema } from '@versionzero/configurator';
 
 describe('ModuleManager - Lifecycle Methods', function() {
   let moduleManager;
@@ -49,10 +50,9 @@ describe('ModuleManager - Lifecycle Methods', function() {
       class ConfigModule {
         static moduleInfo = {
           name: 'config-module',
-          configurables: [
-            { field: 'apiKey', type: 'string', default: 'default-key' },
-            { field: 'timeout', type: 'number', default: 1000 }
-          ],
+          schema: new Schema('object')
+            .property('apiKey', new Schema('string').default('default-key'))
+            .property('timeout', new Schema('number').default(1000)),
           isMain: true
         };
 
@@ -73,10 +73,9 @@ describe('ModuleManager - Lifecycle Methods', function() {
 
       class ConfigModule {
         static moduleInfo = {
-          configurables: [
-            { field: 'apiKey', type: 'string', default: 'default-key' },
-            { field: 'timeout', type: 'number', default: 1000 }
-          ],
+          schema: new Schema('object')
+            .property('apiKey', new Schema('string').default('default-key'))
+            .property('timeout', new Schema('number').default(1000)),
           isMain: true
         };
 
@@ -103,10 +102,9 @@ describe('ModuleManager - Lifecycle Methods', function() {
     it('should inject configuration properties when inject is true', async function() {
       class InjectModule {
         static moduleInfo = {
-          configurables: [
-            { field: 'apiKey', type: 'string', default: 'default-key' },
-            { field: 'timeout', type: 'number', default: 1000 }
-          ],
+          schema: new Schema('object')
+            .property('apiKey', new Schema('string').default('default-key'))
+            .property('timeout', new Schema('number').default(1000)),
           inject: true,
           isMain: true
         };
@@ -119,7 +117,7 @@ describe('ModuleManager - Lifecycle Methods', function() {
       moduleManager.register(InjectModule);
       await moduleManager.run({argv: []});
 
-      const instance = moduleManager.resolve('inject-module');
+      const instance = moduleManager.getModuleInstance('inject-module');
       assert.equal(instance.apiKey, 'default-key');
       assert.equal(instance.timeout, 1000);
     });

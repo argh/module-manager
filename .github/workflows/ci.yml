@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           # Don't set registry-url to avoid npmrc override
 
       - name: Extract package info
@@ -275,8 +275,22 @@ jobs:
           echo "Publishing to ${{ steps.publish-target.outputs.target }} registry..."
           echo "Registry URL: ${{ steps.publish-target.outputs.registry }}"
           echo "Using dist-tag: ${{ steps.publish-target.outputs.tag }}"
-          
+
           npm publish --registry ${{ steps.publish-target.outputs.registry }} --tag ${{ steps.publish-target.outputs.tag }}
+
+      - name: Update job summary
+        run: |
+          echo "## 📦 Package Published" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Package:** \`${{ steps.package-info.outputs.name }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** \`${{ steps.version.outputs.new_version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Registry:** \`${{ steps.publish-target.outputs.target }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Tag:** \`${{ steps.publish-target.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+          if [[ "${{ steps.version.outputs.is_release }}" == "true" ]]; then
+            echo "**Type:** Release 🎉" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "**Type:** Prerelease" >> $GITHUB_STEP_SUMMARY
+          fi
 
       - name: Push changes
         if: github.event_name == 'push'
@@ -301,3 +315,38 @@ jobs:
             See [CHANGELOG.md](CHANGELOG.md) for details.
           draft: false
           prerelease: false
+      # ── Slack build notification ─────────────────────────────
+      - name: Capture failure logs
+        id: failure-logs
+        if: always() && failure() && github.event_name == 'push'
+        run: |
+          LOGS=$(gh run view ${{ github.run_id }} --log-failed 2>/dev/null | tail -30 || echo "Could not retrieve logs")
+          # Store in env file to handle multiline safely
+          echo "FAILURE_LOGS<<GHEOF" >> $GITHUB_ENV
+          echo "$LOGS" >> $GITHUB_ENV
+          echo "GHEOF" >> $GITHUB_ENV
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify Slack
+        if: always() && github.event_name == 'push'
+        run: |
+          STATUS="${{ job.status }}"
+          VERSION="${{ steps.version.outputs.new_version }}"
+          PACKAGE="${{ steps.package-info.outputs.name }}"
+          BRANCH="${{ github.ref_name }}"
+          COMMIT_MSG=$(git log -1 --format='%s' ${{ github.sha }})
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [[ "$STATUS" == "success" ]]; then
+            HEADER="\`$PACKAGE@$VERSION\` ($BRANCH) — $COMMIT_MSG — <$RUN_URL|details>"
+            TEXT=":bananadance: $HEADER"
+          else
+            HEADER="~\`$PACKAGE@$VERSION\`~ ($BRANCH) — $COMMIT_MSG — <$RUN_URL|details>"
+            TEXT=":this-is-fine: $HEADER"
+            if [[ -n "$FAILURE_LOGS" ]]; then
+              TEXT="$TEXT\n\`\`\`\n${FAILURE_LOGS}\n\`\`\`"
+            fi
+          fi
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            --data "$(jq -n --arg text "$TEXT" '{text: $text}')"

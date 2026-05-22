@@ -1,5 +1,6 @@
 import { strict as assert } from 'assert';
 import { ModuleManager } from '../src/module-manager.js';
+import { Schema } from '@versionzero/configurator';
 
 describe('ModuleManager - Provider Aliases', function() {
   let moduleManager;
@@ -12,9 +13,7 @@ describe('ModuleManager - Provider Aliases', function() {
     it('should create provider aliases using provides option', async function() {
       class FileStorage {
         static moduleInfo = {
-          configurables: [
-            { field: 'path', type: 'string', default: '/tmp' }
-          ],
+          schema: new Schema('object').property('path', new Schema('string').default('/tmp')),
           provides: 'storage'
         };
         getIdentity() { return 'file'; }
@@ -22,9 +21,7 @@ describe('ModuleManager - Provider Aliases', function() {
 
       class S3Storage {
         static moduleInfo = {
-          configurables: [
-            { field: 'bucket', type: 'string', default: 'default-bucket' }
-          ],
+          schema: new Schema('object').property('bucket', new Schema('string').default('default-bucket')),
           provides: 'storage'
         };
         getIdentity() { return 's3'; }
@@ -32,9 +29,7 @@ describe('ModuleManager - Provider Aliases', function() {
 
       class App {
         static moduleInfo = {
-          configurables: [
-            { field: 'storage', type: 'storage', required: true }
-          ],
+          schema: new Schema('object').property('storage', new Schema('storage').required()),
           isMain: true
         };
 
@@ -55,8 +50,8 @@ describe('ModuleManager - Provider Aliases', function() {
         }
       });
 
-      let app = moduleManager.resolve('app');
-      let fileStorage = moduleManager.resolve('file-storage');
+      let app = moduleManager.getModuleInstance('app');
+      const fileStorage = moduleManager.getModuleInstance('file-storage');
       assert.strictEqual(app.storage, fileStorage);
 
       // Reset and test with S3 storage
@@ -72,8 +67,8 @@ describe('ModuleManager - Provider Aliases', function() {
         }
       });
 
-      app = moduleManager.resolve('app');
-      let s3Storage = moduleManager.resolve('s3storage');
+      app = moduleManager.getModuleInstance('app');
+      const s3Storage = moduleManager.getModuleInstance('s3storage');
       assert.strictEqual(app.storage, s3Storage);
 
       // Reset and test a single matching storage
@@ -84,14 +79,14 @@ describe('ModuleManager - Provider Aliases', function() {
 
       await moduleManager.run({argv:[]});
 
-      app = moduleManager.resolve('app');
+      app = moduleManager.getModuleInstance('app');
       assert.strictEqual(app.storage?.getIdentity(), 'file' );
     });
 
     it('should maintain exclusivity between providers', async function() {
       class LocalCache {
         static moduleInfo = {
-          configurables: [{ field: 'size', type: 'number', default: 100 }],
+          schema: new Schema().property('size', new Schema('number').default(100)),
           provides: 'cache'
         };
       }
@@ -101,7 +96,7 @@ describe('ModuleManager - Provider Aliases', function() {
           console.log('RedisCache constructor');
         }
         static moduleInfo = {
-          configurables: [{ field: 'host', type: 'string', default: 'localhost' }],
+          schema: new Schema().property('host', new Schema('string').default('localhost')),
           provides: 'cache'
         };
       }
@@ -109,7 +104,7 @@ describe('ModuleManager - Provider Aliases', function() {
       moduleManager.register(LocalCache);
       moduleManager.register(RedisCache);
 
-      moduleManager.resolve('localCache');  // first one to resolve wins
+      moduleManager.getModuleInstance('localCache');  // first one to resolve wins
 
       // Configuring one should work
       const config = await moduleManager.configurator.configure({
@@ -123,27 +118,32 @@ describe('ModuleManager - Provider Aliases', function() {
       assert.equal(config.redisCache?.host, undefined);
     });
 
-    it('should register a custom resolver', async function() {
+    it('should register a dynamic module reference', async function() {
       class FileLogger {}
       class ConsoleLogger {}
 
       moduleManager.register(FileLogger);
       moduleManager.register(ConsoleLogger);
 
-      moduleManager.defineResolverType('TestLogger', (alias, config) => {
-        if (config.app?.useFileLogging === true) {
-          return 'file-logger';
-        } else if (config.app?.useFileLogging === false) {
-          return 'console-logger';
-        }
-        else {
-          return undefined;
+      moduleManager.reference('TestLogger', {
+        dynamicModuleName: (alias, config) => {
+          if (config?.app?.useFileLogging === true) {
+            return 'file-logger';
+          }
+          else if (config?.app?.useFileLogging === false) {
+            return 'console-logger';
+          }
+          else {
+            return undefined;
+          }
         }
       });
 
       class App {
         static moduleInfo = {
-          configurables: [{ field: 'logger', type: 'TestLogger' }, {field: 'useFileLogging', type: 'boolean', default: false}],
+          schema: new Schema()
+            .property('logger', new Schema('TestLogger'))
+            .property('useFileLogging', new Schema('boolean').default(false)),
           isMain: true
         };
 
@@ -164,24 +164,25 @@ describe('ModuleManager - Provider Aliases', function() {
         }
       });
 
-      let app = moduleManager.resolve('app');
-      let fileLogger = moduleManager.resolve('file-logger');
+      let app = moduleManager.getModuleInstance('app');
+      const fileLogger = moduleManager.getModuleInstance('file-logger');
       assert.strictEqual(app.logger, fileLogger);
 
       // Reset and test with console logger
       moduleManager = new ModuleManager();
       moduleManager.register(FileLogger);
       moduleManager.register(ConsoleLogger);
-      moduleManager.defineResolverType('TestLogger', (alias, config) => {
-        if (config.app?.useFileLogging === undefined) {
-          return undefined;
-        }
-        if (config.app?.useFileLogging) {
-          return 'file-logger';
-        } else {
-          return 'console-logger';
-        }
-      });
+      moduleManager.reference('TestLogger', {dynamicModuleName: (alias, config) => {
+          if (config?.app?.useFileLogging === undefined) {
+            return undefined;
+          }
+          if (config?.app?.useFileLogging) {
+            return 'file-logger';
+          }
+          else {
+            return 'console-logger';
+          }
+        }});
       moduleManager.register(App);
 
       await moduleManager.run({
@@ -193,8 +194,8 @@ describe('ModuleManager - Provider Aliases', function() {
         }
       });
 
-      app = moduleManager.resolve('app');
-      let consoleLogger = moduleManager.resolve('console-logger');
+      app = moduleManager.getModuleInstance('app');
+      const consoleLogger = moduleManager.getModuleInstance('console-logger');
       assert.strictEqual(app.logger, consoleLogger);
 
     });

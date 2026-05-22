@@ -1,7 +1,9 @@
 "use strict";
 import { EventEmitter } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
+import { Schema } from '@versionzero/configurator';
 
+/** @import {ModuleManager} from './module-manager.js' */
 /**
  * @module AppModule
  * Provides application-level services, including a logger and a shutdown signal.
@@ -12,12 +14,11 @@ export class AppModule extends EventEmitter
   static get moduleInfo() {
     return {
       name: 'app',
-      configurables: [
-        {field: 'devMode', type: 'boolean', hidden: true},
-        {field: 'tickRate', type: 'number', default: 30000, hidden: true, advanced: true},
-        {field: 'logger', type: 'Logger', internal: true},
-        {field: 'moduleManager', type: 'ModuleManager', internal: true, required: true}
-      ],
+      schema: new Schema('object')
+        .property('devMode', new Schema('boolean').meta('hidden', true))
+        .property('tickRate', new Schema('number').default(30000).meta('hidden', true).meta('advanced', true))
+        .property('logger', new Schema('Logger').lax().meta('internal', true))
+        .property('moduleManager', new Schema('ModuleManager').required().meta('internal', true)),
       inject: true,
       isMain: true
     }
@@ -26,8 +27,8 @@ export class AppModule extends EventEmitter
   tickRate = 30000;
   devMode = false;
   running = false;
-  /** @type {ModuleManager} */
-  moduleManager = null;
+  /** @type {ModuleManager|undefined} */
+  moduleManager = undefined;
 
   constructor() {
     super({captureRejections: true});
@@ -54,6 +55,9 @@ export class AppModule extends EventEmitter
   }
 
   async start() {
+    if (this.moduleManager === undefined) {
+      throw new Error('AppModule not initialized');
+    }
     const signal = this.moduleManager.abortController.signal;
     if (this.running || signal.aborted) {
       return;
@@ -69,7 +73,7 @@ export class AppModule extends EventEmitter
       }
       catch (error) {
         if (error.name !== 'AbortError') {
-          this.moduleManager.fatal(error, 1);
+          this.moduleManager?.fatal(error, 1);
         }
       }
     })();
@@ -79,32 +83,39 @@ export class AppModule extends EventEmitter
     if (this._mainPromise) {
       return this._mainPromise;
     }
-    this._mainPromise = new Promise((resolve) => {
-      const signal = this.moduleManager.abortController.signal;
-      if (signal.aborted) {
-        resolve();
-      }
-      else {
-        signal.addEventListener('abort', resolve, {once: true});
-      }
-    })
+    const moduleManager = this.moduleManager;
+    if (!moduleManager) {
+      throw new Error('AppModule not initialized');
+    }
+
+    this._mainPromise = (/** @type {Promise<void>} */(
+      new Promise(resolve => {
+        const signal = moduleManager.abortController.signal;
+        if (signal.aborted) {
+          resolve();
+        }
+        else {
+          signal.addEventListener('abort', () => resolve(), {once: true});
+        }
+      }))
       .finally(() => {
         delete this._mainPromise;
-      })
+      }))
     return this._mainPromise;
   }
 
   /**
    * Lifecycle stop hook
+   * @returns {Promise<void>}
    */
   async stop() {
     if (this.running) {
       this.running = false;
 
-      const signal = this.moduleManager.abortController.signal;
+      const signal = this.moduleManager?.abortController.signal;
 
-      if (!signal.aborted) {
-        signal.abort();
+      if (!signal?.aborted) {
+        this.moduleManager?.abortController.abort();
       }
     }
     if (this._mainPromise) {
@@ -116,6 +127,9 @@ export class AppModule extends EventEmitter
    * Lifecycle terminate hook.
    *
    * The "main" module is the last to terminate, so it can set the process exit code.
+   * @param {number} [exitCode]
+   * @param {Error} [error]
+   * @returns {Promise<void>}
    */
   async terminate(exitCode = 0, error) {
     if (error) {
@@ -151,13 +165,13 @@ export class AppModule extends EventEmitter
   _handleReloadSignal(signal) {
     this.logger.info(`[${signal}]`);
 
-    this.moduleManager.reload()
+    this.moduleManager?.reload()
         .then(() => {
           this.logger.info('re-initialization succeeded');
         })
         .catch(error => {
           this.logger.fatal({error}, 're-initialization failed');
-          this.moduleManager.fatal(1, error);
+          this.moduleManager?.fatal(1, error);
         })
   }
 
@@ -179,22 +193,32 @@ export class AppModule extends EventEmitter
     }
     this._hooksEnabled = false;
 
-    process.removeListener('unhandledRejection', this._unhandledRejectionHandler);
+    if (this._unhandledRejectionHandler) {
+      process.removeListener('unhandledRejection', this._unhandledRejectionHandler);
+    }
     delete this._unhandledRejectionHandler;
 
-    process.removeListener('uncaughtException', this._uncaughtExceptionHandler);
+    if (this._uncaughtExceptionHandler) {
+      process.removeListener('uncaughtException', this._uncaughtExceptionHandler);
+    }
     delete this._uncaughtExceptionHandler;
 
-    process.removeListener('SIGINT', this._sigintHandler);
+    if (this._sigintHandler) {
+      process.removeListener('SIGINT', this._sigintHandler);
+    }
     delete this._sigintHandler;
 
-    process.removeListener('SIGTERM', this._sigtermHandler);
+    if (this._sigtermHandler) {
+      process.removeListener('SIGTERM', this._sigtermHandler);
+    }
     delete this._sigtermHandler;
-
-    process.removeListener('SIGQUIT', this._sigquitHandler);
+    if (this._sigquitHandler) {
+      process.removeListener('SIGQUIT', this._sigquitHandler);
+    }
     delete this._sigquitHandler;
-
-    process.removeListener('SIGHUP', this._sighupHandler);
+    if (this._sighupHandler) {
+      process.removeListener('SIGHUP', this._sighupHandler);
+    }
     delete this._sighupHandler;
 
   }

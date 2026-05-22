@@ -1,8 +1,7 @@
-import { ModuleManager, AppModule } from '../src/index.js';
+import { ModuleManager, AppModule, Configurator } from '@versionzero/module-manager';
 import http from 'http';
 import { URL } from 'url';
-import { Configurator } from '@versionzero/configurator';
-import { writeFile, unlink } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 
 // Lifecycle Example
 //
@@ -45,17 +44,22 @@ function sleep(ms, signal) {
  *     /abort - signal that the application should shut down
  *   note that although the server knows to shut down via the route handler,
  *   it waits for the application to call stop() before it actually shuts down.
+ *   Note that we're using the data-driven approach to building the module schema,
+ *   which doesn't require importing the schema class, but does require some care to
+ *   ensure the proper "shape"
  */
 class ExampleServer
 {
   static moduleInfo = {
     name: 'server',
-    configurables: [
-      {field: 'port', type: 'number', default: 9900, inherit: true, description: 'port to listen on'},
-      {field: 'snooze', type: 'number', default: 5000, description: 'time to snooze before responding to a ping', advanced: true},
-      {field: 'message', type: 'string', default: 'pong', description: 'message to send in response to a ping'},
-      {field: 'moduleManager', type: 'ModuleManager', internal: true, required: true},
-    ],
+    schema: {
+      properties: {
+        port: { base: 'number', options: {default: 9000, inherit: true}, metadata: {description: 'port to listen on'}},
+        snooze: { base: 'number', options: {default: 5000}, metadata: {description: 'time to snooze before responding to a ping', advanced: true}},
+        message: { base: 'string', options: {default: 'pong'}, metadata: {description: 'message to send in response to a ping'}},
+        moduleManager: { base: 'ModuleManager', options: {required: true}, metadata:{internal: true}}
+      }
+    },
     inject: true,
     reload: true
   }
@@ -64,7 +68,7 @@ class ExampleServer
     // To ensure your code can be used even without ModuleManager, it's a good practice to
     // declare reasonable defaults for your module's properties.
 
-    this.port = 9900;
+    this._port = 9900;
     this.snooze = 5000;
     this.message = 'pong';
     this.active = false;
@@ -73,13 +77,20 @@ class ExampleServer
     this.server = null;
   }
 
+  set port(p) {
+    this._port = p;
+  }
+  get port() {
+    return this._port;
+  }
+
   /**
    * init - server lifecycle method - will initialize the server
    *
    * This module supports hot reloading.  Most properties can be updated dynamically,
    * but if the port changes, we need to restart the server.
    *
-   * @param config
+   * @param {object} config
    * @returns {Promise<void>}
    */
   async init(config) {
@@ -204,20 +215,23 @@ class ExampleServer
   }
 }
 
-/** ExampleClient - a ping client
+/**
+ * ExampleClient - a ping client
  *
  */
 class ExampleClient
 {
   static moduleInfo = {
     name: 'client',
-    configurables: [
-      {field: 'host', type: 'string', default: 'localhost', description: 'ping host'},
-      {field: 'port', type: 'number', default: 9900, inherit: true, description: 'port on the ping host'},
-      {field: 'timeout', type: 'number', default: 5100, description: 'max time to wait for a ping response', advanced: true},
-      {field: 'count', type: 'number', default: 3, description: 'number of pings to send before aborting'},
-      {field: 'wait', type: 'number', default: 1000, description: 'time to wait between pings', advanced: true},
-    ],
+    schema: {
+      properties: {
+        host: { base: 'string', options: { default: 'localhost' }, metadata: { description: 'ping host'} },
+        port: { base: 'number', options: { default: 9900, inherit: true }, metadata: { description: 'port to listen on'} },
+        timeout: { base: 'number', options: { default: 5100 }, metadata: { description: 'max time to wait for a ping response', advanced: true} },
+        count: { base: 'number', options: { default: 3 }, metadata: { description: 'number of pings to send before aborting'} },
+        wait: { base: 'number', options: { default: 1000 }, metadata: { description: 'time to wait between pings', advanced: true} }
+      }
+    },
     inject: true,
     reload: true    // hot reloading is enabled, as all configurables can be set dynamically at any time
   }
@@ -232,7 +246,7 @@ class ExampleClient
    * We have "inject" set to true, so the configurable fields have already been set.
    * (Including the method just to log the lifecycle sequence.)
    *
-   * @param config
+   * @param {object} config
    * @returns {Promise<void>}
    */
   async init(config) {
@@ -241,6 +255,7 @@ class ExampleClient
 
   /**
    * ping the server
+   * @param {AbortSignal} signal
    */
   async ping(signal) {
     const start = Date.now();
@@ -365,7 +380,7 @@ class ExampleClient
  *
  * Because we've requested the client and server configuration data be relative, we need to ensure
  * the field holding the instantiated class doesn't collide with the properties holding the initialized
- * configurables for those classes (which uses the module name).  Thus, our client and server fields
+ * configurables for those classes (which uses the module name).  Thus, our _client and _server fields
  * are prefixed with an underscore.
  *
  * Finally, we're using the optional "AppModule" as a base class, which provides several convenient
@@ -378,12 +393,14 @@ class ExampleClient
 class ExampleApp extends AppModule {
   static moduleInfo = {
     name: 'example',
-    configurables: [
-      { field: 'port', type: 'number', default: 9900, validator: '$port', description: 'port for the client and server'},
-      { field: '_server', type: 'Server', internal: true, required: true },           // hide from --help since they're internal
-      { field: '_client', type: 'Client', internal: true, required: true },
-      { field: 'moduleManager', type: 'ModuleManager', internal: true, required: true}      // alternative way to get the abortController
-    ],
+    schema: {
+      properties: {
+        port: {base: 'number', options: {default: 9900}, metadata: {description: 'port for the client and server'}},
+        _server: {base: 'Server', options: {required: true}, metadata: {internal: true}},  // hide from --help since they're internal
+        _client: {base: 'Client', options: {required: true}, metadata: {internal: true}},
+        moduleManager: {base: 'ModuleManager', options: {required: true}, metadata: {internal: true}}
+      }
+    },
     references: [
       {ModuleClass: ExampleClient, relative: true},
       {ModuleClass: ExampleServer, relative: true}

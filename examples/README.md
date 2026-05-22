@@ -17,7 +17,7 @@ in automated testing.  Comment out the context properties passed to the "run()"
 calls to use the actual environment and command line.
 
 > [!NOTE]
-> In order to simplify the example code, the examples do not declare or
+> In order to simplify the example code, the examples might not declare or
 > initialize their injected properties.  This isn't a good practice for
 > real code, so write your classes to initialize properties with reasonable 
 > default values!

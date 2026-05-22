@@ -1,5 +1,6 @@
 import { strict as assert } from 'assert';
 import { ModuleManager } from '../src/module-manager.js';
+import { Schema } from '@versionzero/configurator';
 
 describe('ModuleManager - Dependency Injection', function() {
   let moduleManager;
@@ -17,9 +18,8 @@ describe('ModuleManager - Dependency Injection', function() {
 
       class Service {
         static moduleInfo = {
-          configurables: [
-            { field: 'logger', type: 'mylogger', required: true }
-          ],
+          schema: new Schema('object')
+            .property('logger', new Schema('mylogger').required()),
           isMain: true
         };
 
@@ -33,8 +33,8 @@ describe('ModuleManager - Dependency Injection', function() {
 
       await moduleManager.run({argv:[]});
 
-      const service = moduleManager.resolve('service');
-      const logger = moduleManager.resolve('mylogger');
+      const service = moduleManager.getModuleInstance('service');
+      const logger = moduleManager.getModuleInstance('mylogger');
 
       assert(service.logger);
       assert.strictEqual(service.logger, logger);
@@ -46,13 +46,13 @@ describe('ModuleManager - Dependency Injection', function() {
       class A { static moduleName = 'a'; }
       class B {
         static moduleInfo = {
-          configurables: [{ field: 'a', type: 'a' }]
+          schema: new Schema('object').property('a', new Schema('a'))
         };
         init(config) { this.a = config.a; }
       }
       class C {
         static moduleInfo = {
-          configurables: [{ field: 'b', type: 'b' }],
+          schema: new Schema('object').property('b', new Schema('b')),
           isMain: true
         };
         init(config) { this.b = config.b; }
@@ -64,15 +64,15 @@ describe('ModuleManager - Dependency Injection', function() {
 
       await moduleManager.run({argv:[]});
 
-      const moduleC = moduleManager._modules.get('c');
+      const moduleC = moduleManager.getModule('c');
       //assert(moduleC.dependencies.has('b'));
 
-      const moduleB = moduleManager._modules.get('b');
+      const moduleB = moduleManager.getModule('b');
       //assert(moduleB.dependencies.has('a'));
 
-      const moduleA = moduleManager._modules.get('a');
+      const moduleA = moduleManager.getModule('a');
 
-      const instances = [...moduleManager.instances.values()];
+      const instances = [...moduleManager.getInstantiatedModules().map(m => m.instance)];
       assert.ok(instances.length >= 3);
 
       assert.ok(instances.indexOf(moduleA.instance) < instances.indexOf(moduleB.instance));
@@ -88,7 +88,7 @@ describe('ModuleManager - Dependency Injection', function() {
       }
 
       moduleManager.register(TestModule);
-      const instance = moduleManager.resolve('test-module');
+      const instance = moduleManager.getModuleInstance('test-module');
 
       assert(instance instanceof TestModule);
       assert.equal(instance.hello(), 'world');
@@ -100,7 +100,7 @@ describe('ModuleManager - Dependency Injection', function() {
       }
 
       moduleManager.register(TestModule);
-      const instance = moduleManager.resolve(TestModule);
+      const instance = moduleManager.getModuleInstance(TestModule);
 
       assert(instance instanceof TestModule);
     });
@@ -110,14 +110,14 @@ describe('ModuleManager - Dependency Injection', function() {
       const original = new TestModule();
 
       moduleManager.registerInstance(original);
-      const resolved = moduleManager.resolve(original);
+      const resolved = moduleManager.findInstanceModule(original);
 
-      assert.strictEqual(resolved, original);
+      assert.strictEqual(resolved?.instance, original);
     });
 
     it('should return throw for unknown modules', function() {
       assert.throws(() => {
-        moduleManager.resolve('non-existent');
+        moduleManager.getModuleInstance('non-existent');
       }, /Cannot resolve non-existent/);
     });
   });

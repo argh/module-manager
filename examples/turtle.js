@@ -1,23 +1,35 @@
-import { ModuleManager } from '../src/module-manager.js';
-import { Configurator } from '@versionzero/configurator';
+import { ModuleManager } from '@versionzero/module-manager';
+import { Configurator, Schema, EMPTY } from '@versionzero/configurator';
+
+const s = Schema.create;
+const l = Schema.literal;
 
 // ASCII Turtle Graphics
 //
-// This is a demo of combining modules with custom type resolvers to handle
+// This is a demo of combining modules with custom transformers to handle
 // arrays of complex objects as configuration data.
 //
 // ModuleManager focuses on the core singletons that make up your application,
 // but there are still often data structures that need to be populated with
 // non-singleton instances.
 //
-// For these cases, we'll leverage Configurator's type resolvers to call
-// a class factory that creates each instance on-demand from the configuration
-// data.
-//
 // (Parsing lists of arbitrary objects via the command line or environment
 // variables introduces more confusion than it is worth, so we'll stick with
 // config files.)
 //
+// Two different approaches are implemented:
+//
+// 1. a command factory (commandFactorySchema)
+//    - the commands are opaque to the system, and a single transformer uses a factory construction pattern
+//      passes a config object to the appropriate class constructor based on the type property
+//    - (the static schema on each command is not used in this case)
+// 2. unions (commandUnionSchema)
+//    - all the commands are associated with a static schema defining their configurable properties
+//    - these schemas are augmented with the type (a literal) and a transformer/serializer
+//    - the system discriminates the union automatically (the type field has unique values for all commands)
+//
+// You can swap approaches by changing the commented out code below.  They both produce the same result, but
+// they get there in very different ways!
 
 
 // Base command interface
@@ -34,7 +46,7 @@ class TurtleCommand {
 class PenDownCommand extends TurtleCommand {
   constructor(config) {
     super('penDown');
-    this.char = config.char || '*';
+    this.char = config?.char || '*';
   }
 
   execute(turtle) {
@@ -44,6 +56,11 @@ class PenDownCommand extends TurtleCommand {
 
     console.log(`🐢 Pen down with character '${this.char}'`);
   }
+
+  static schema = s()
+    .property('type', l('penDown'))
+    .property('char', s('string').default('*').validator({$length:{exact:1}}))
+    .transformer(c => new PenDownCommand(c))
 }
 
 class PenUpCommand extends TurtleCommand {
@@ -54,12 +71,16 @@ class PenUpCommand extends TurtleCommand {
     turtle.penDown = false;
     console.log('🐢 Pen up');
   }
+
+  static schema = s()
+    .property('type', l('penUp'))
+    .transformer(c => new PenUpCommand(c))
 }
 
 class MoveCommand extends TurtleCommand {
   constructor(config) {
     super('move');
-    this.steps = config.steps || 1;
+    this.steps = config?.steps || 1;
   }
 
   execute(turtle) {
@@ -90,12 +111,15 @@ class MoveCommand extends TurtleCommand {
     }
     console.log(`🐢 Moved ${this.steps} steps from (${startX},${startY}) to (${turtle.x},${turtle.y}) facing ${turtle.getDirectionName()}`);
   }
+
+  static schema = s()
+    .property('steps', s('number').default(1).validator({$range: {min: 0}}))
 }
 
 class TurnCommand extends TurtleCommand {
   constructor(config) {
     super('turn');
-    this.direction = config.direction;
+    this.direction = config?.direction;
   }
 
   execute(turtle) {
@@ -107,12 +131,15 @@ class TurnCommand extends TurtleCommand {
     }
     console.log(`🐢 Turned ${this.direction}: ${oldDirection} → ${turtle.getDirectionName()}`);
   }
+
+  static schema = s()
+    .property('direction', s('string').values(['left', 'right']))
 }
 
 class SetCharCommand extends TurtleCommand {
   constructor(config) {
     super('setChar');
-    this.char = config.char || '*';
+    this.char = config?.char || '*';
   }
 
   execute(turtle) {
@@ -120,13 +147,16 @@ class SetCharCommand extends TurtleCommand {
     turtle.currentChar = this.char;
     console.log(`🐢 Changed character: '${oldChar}' → '${this.char}'`);
   }
+
+  static schema = s()
+    .property('char', s('string').default('*').validator({$length:{exact:1}}))
 }
 
 class JumpCommand extends TurtleCommand {
   constructor(config) {
     super('jump');
-    this.x = config.x || 0;
-    this.y = config.y || 0;
+    this.x = config?.x ?? 0;
+    this.y = config?.y ?? 0;
   }
 
   execute(turtle) {
@@ -141,12 +171,15 @@ class JumpCommand extends TurtleCommand {
 
     console.log(`🐢 Jumped from (${oldX},${oldY}) to (${turtle.x},${turtle.y})`);
   }
+  static schema = s()
+    .property('x', s('number').default(0).validator('$integer'))
+    .property('y', s('number').default(0).validator('$integer'))
 }
 
 class FaceCommand extends TurtleCommand {
   constructor(config) {
     super('face');
-    this.direction = config.direction;
+    this.direction = config?.direction;
   }
 
   execute(turtle) {
@@ -157,7 +190,46 @@ class FaceCommand extends TurtleCommand {
       console.log(`🐢 Turned to face ${this.direction} (was facing ${oldDirection})`);
     }
   }
+  static schema = s()
+    .transformer((v,t,l,o) => {
+      return v;
+    })
+    .property('direction', s('string')
+      .normalizer((v, t, l, o) => {
+        return v;
+      })
+      .transformer((v, t, l, o) => {
+        return v;
+      })
+      .values(['north', 'east', 'south', 'west']))
 }
+
+////// APPROACH 1
+
+function commandUnionSchema() {
+  const commands = {
+    penDown: PenDownCommand,
+    penUp: PenUpCommand,
+    move: MoveCommand,
+    turn: TurnCommand,
+    setChar: SetCharCommand,
+    jump: JumpCommand,
+    face: FaceCommand
+  }
+
+  const commandUnion = s('object')
+  for (const [commandName, CommandClass] of Object.entries(commands)) {
+    commandUnion.unionSchema(commandName,
+      s(CommandClass.schema)                   // we're creating a new schema that extends the command schema
+        .property('type', l(commandName))      // unique val props get hoisted to the union for use as a discriminator
+        .transformer(() => new CommandClass()) // non-opaque objects with child properties get initialized incrementally
+    );
+  }
+
+  return commandUnion;
+}
+
+////// APPROACH 2
 
 // Command factory
 class TurtleCommandFactory {
@@ -176,14 +248,33 @@ class TurtleCommandFactory {
   }
 }
 
+/**
+ * In this approach, we'll use a factory to transform an object containing a command
+ * into a concrete type.  Note that this approach does not make use of child schemas,
+ * so the command object is treated as an opaque value.
+ *
+ * @returns {Schema}
+ */
+function commandFactorySchema()
+{
+  return s('object')  // object schema with no child properties!
+    .transformer(value => TurtleCommandFactory.create(value))
+}
+
+////// END ALTERNATE APPROACHES
+
+
 // Canvas class
 class ASCIICanvas {
   static moduleInfo = {
     name: 'Canvas',
-    configurables: [
-      {field: 'width', type: 'number', default: 60, description: 'canvas width'},
-      {field: 'height', type: 'number', default: 25, description: 'canvas height'}
-    ]
+    schema: s()
+      .property('width', s('number')
+        .default(60)
+        .meta('description', 'canvas width'))
+      .property('height', s('number')
+        .default(25)
+        .meta('description', 'canvas height'))
   }
 
   constructor() {
@@ -242,12 +333,22 @@ class ASCIICanvas {
 class Turtle {
   static moduleInfo = {
     name: 'turtle',
-    configurables: [
-      {field: 'canvas', type: 'Canvas', description: 'canvas to draw on', internal: true},
-      {field: 'commands', type: '[TurtleCommand]', description: 'commands to execute', required: true, hidden: true},
-      {field: 'frameInterval', type: 'number', default: 100, description: 'time between frames (ms)', advanced: true, validator: {$range: {min:1, max:1000}}}
-    ]
+    schema: s()
+      .property('canvas', s('Canvas'))   // module references are internal/hidden
+      .property('commands', s('array')
+        .required()
+        .meta('hidden')
+        .property('*', commandUnionSchema()))     // approach 1
+//      .property('*', commandFactorySchema()))   // approach 2 (try swapping the comment to the other line)
+
+
+      .property('frameInterval', s('number')
+        .default(100)
+        .validator({$range: {min: 1, max: 1000}})
+        .meta('description', 'time between frames (ms)')
+        .meta('advanced'))
   }
+
 
   constructor() {
     this.x = 0;
@@ -296,27 +397,31 @@ class Turtle {
     console.log(this.canvas.renderWithStats(this));
     console.log('\n✨ Execution complete!\n');
   }
-
 }
 
 
-
 try {
-  const configurator = new Configurator({dumpEnabled: true, configEnabled: true, configDescription: 'load turtle program from config file'})
+  // create a custom config schema with a different description...
+  const schema = s().property('config',
+    Configurator.createConfigSchema().meta('description', 'load turtle program from config file'));
 
-  configurator.types.defineType('TurtleCommand',
-    value => TurtleCommandFactory.create(value)
-  );
-
+  const configurator = new Configurator({schema});
   const moduleManager = new ModuleManager({configurator});
+
+
+  const context = (process.env.MODULE_MANAGER_TEST === 'true')?
+    {
+      // example for unit testing...
+      argv: ['--config=examples/turtle-commands/maze.json' /*,'--help=advanced'*/  /*,'--dump=-'*/],
+      overrides: { turtle: { frameInterval: 1 } } // to speed up unit tests
+    } : {}
+
+
 
   await moduleManager
     .register(ASCIICanvas)
     .register(Turtle)
-    .run({
-      argv: ['--config=examples/turtle-commands/maze.json'],
-      overrides: { turtle: { frameInterval: 1 } } // to speed up unit tests
-    });
+    .run(context);
 }
 catch (error) {
   console.error(`${error.name}: ${error.message}`);

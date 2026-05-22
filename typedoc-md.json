@@ -1,0 +1,20 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": ["./typedoc.json"],
+  "plugin": ["typedoc-plugin-markdown"],
+  "out": "docs-output-md",
+  "router": "kind",
+  "entryFileName": "index",
+  "hidePageHeader": true,
+  "hideBreadcrumbs": false,
+  "hidePageTitle": false,
+  "parametersFormat": "table",
+  "classPropertiesFormat": "table",
+  "interfacePropertiesFormat": "table",
+  "typeDeclarationFormat": "table",
+  "indexFormat": "table",
+  "tableColumnSettings": {
+    "hideSources": true,
+    "hideModifiers": true
+  }
+}

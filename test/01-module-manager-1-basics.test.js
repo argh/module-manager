@@ -17,8 +17,7 @@ describe('ModuleManager - Basic Functionality', function() {
       moduleManager.register(TestModule);
 
       const definition = moduleManager.getModule('test-module');
-      assert.equal(definition.name, 'test-module');
-      assert(moduleManager._modules.has('test-module'));
+      assert.equal(definition.name, 'TestModule');
     });
 
     it('should register a module with name from class name', function() {
@@ -26,8 +25,7 @@ describe('ModuleManager - Basic Functionality', function() {
 
       moduleManager.register(UserManager);
       const definition = moduleManager.getModule('UserManager');
-      assert.equal(definition.name, 'user-manager');
-      assert(moduleManager._modules.has('user-manager'));
+      assert.equal(definition.name, 'UserManager');
     });
 
     it('should register a module with explicit name', function() {
@@ -35,8 +33,7 @@ describe('ModuleManager - Basic Functionality', function() {
 
       moduleManager.register(SomeClass, { name: 'explicit-name' });
       const definition = moduleManager.getModule('explicit-name');
-      assert.equal(definition.name, 'explicit-name');
-      assert(moduleManager._modules.has('explicit-name'));
+      assert.equal(definition.name, 'ExplicitName');
     });
 
     it('should throw when registering a module without a name', function() {
@@ -53,7 +50,7 @@ describe('ModuleManager - Basic Functionality', function() {
       moduleManager.register(DuplicateModule);
       assert.throws(() => {
         moduleManager.register(AnotherDuplicateModule, { name: 'duplicate-module' });
-      }, /Module duplicate-module already registered/);
+      }, /Module "DuplicateModule" already registered/);
     });
   });
 
@@ -63,8 +60,7 @@ describe('ModuleManager - Basic Functionality', function() {
       const instance = new TestModule();
 
       moduleManager.registerInstance(instance);
-      assert(moduleManager._modules.has('test-module'));
-      assert.strictEqual(moduleManager._modules.get('test-module').instance, instance);
+      assert.strictEqual(moduleManager.getModule('test-module')?.instance, instance);
     });
 
     it('should register an instance with explicit name', function() {
@@ -72,15 +68,7 @@ describe('ModuleManager - Basic Functionality', function() {
       const instance = new TestModule();
 
       moduleManager.registerInstance(instance, { name: 'custom-instance' });
-      assert(moduleManager._modules.has('custom-instance'));
-    });
-  });
-
-  describe('Constant Registration and Resolution', function() {
-    it('should register a constant value', async function() {
-      moduleManager.defineConstantType('CONFIG', { api: 'http://example.com' });
-      // fixme - get rid of need to provide a defined value
-      assert.deepEqual(await moduleManager.configurator.types.resolveTypeValue('config'), { api: 'http://example.com' });
+      assert.strictEqual(moduleManager.getModule('custom-instance')?.instance, instance);
     });
   });
 

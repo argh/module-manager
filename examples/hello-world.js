@@ -1,4 +1,4 @@
-import { ModuleManager } from '../src/module-manager.js';
+import { ModuleManager } from '@versionzero/module-manager';
 
 // Hello World Example
 //
@@ -9,7 +9,8 @@ import { ModuleManager } from '../src/module-manager.js';
 // complexity of larger applications that are built of multiple interconnected subsystems!)
 
 class WelcomeApp {
-  static moduleConfigurables = [{ field: 'message' }]
+  static moduleSchema = { properties: { message: 'string'} }
+//  static moduleConfigurables = [{ field: 'message' }]
   message = 'configure me!';
 
   async main() {

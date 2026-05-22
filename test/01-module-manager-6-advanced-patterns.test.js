@@ -1,5 +1,6 @@
 import { strict as assert } from 'assert';
 import { ModuleManager } from '../src/module-manager.js';
+import { Schema } from '@versionzero/configurator';
 
 describe('ModuleManager - Advanced Patterns', function() {
   let moduleManager;
@@ -8,19 +9,22 @@ describe('ModuleManager - Advanced Patterns', function() {
     moduleManager = new ModuleManager();
   });
 
-  describe('Module References', function() {
-    it('should support module references', async function() {
+  describe('Module Definitions', function() {
+    it('should support internal module definitions', async function() {
       class InternalModule {
         static moduleInfo = {
-          configurables: [{ field: 'optionA', type: 'string', default: 'A' }],
+          schema: new Schema()
+            .property('optionA', new Schema('string').default('A')),
           inject: true
         };
       }
 
       class HelperModule {
         static moduleInfo = {
-          configurables: [{ field: 'optionB', type: 'string', default: 'B' }, { field: 'internal', type: 'Internal'}],
-          references: {ModuleClass: InternalModule, options: { provides: 'Internal' }},
+          schema: new Schema()
+            .property('optionB', new Schema('string').default('B'))
+            .property('internal', new Schema('Internal')),
+          definitions: [{ModuleClass: InternalModule, provides: 'Internal'}],
           inject: true,
           provides: 'Helper'
         }
@@ -28,10 +32,10 @@ describe('ModuleManager - Advanced Patterns', function() {
 
       class App {
         static moduleInfo = {
-          configurables: [{ field: 'optionC', type: 'string', default: 'C' },
-            {field: 'helper', type: 'Helper'}
-          ],
-          references: [HelperModule],
+          schema: new Schema()
+            .property('optionC', new Schema('string').default('C'))
+            .property('helper', new Schema('Helper')),
+          definitions: [HelperModule],
           inject: true,
           isMain: true
         };
@@ -39,7 +43,7 @@ describe('ModuleManager - Advanced Patterns', function() {
       moduleManager.register(App);
       await moduleManager.run({argv:[]});
 
-      const app = moduleManager.resolve('app');
+      const app = moduleManager.getModuleInstance('app');
 
       assert.equal(app?.optionC, 'C');
       assert.equal(app?.helper?.optionB, 'B');
@@ -51,22 +55,20 @@ describe('ModuleManager - Advanced Patterns', function() {
   describe('Module Metadata Inheritance', function() {
     it('should support inheritance of module configurables', async function() {
       class BaseService {
-        static moduleConfigurables = [
-          { field: 'baseOption', type: 'string', default: 'base-default' }
-        ];
+        static moduleSchema = new Schema()
+          .property('baseOption', new Schema('string').default('base-default'));
       }
 
       class ExtendedService extends BaseService {
-        static moduleConfigurables = [
-          { field: 'extendedOption', type: 'string', default: 'extended-default' }
-        ];
+        static moduleSchema = new Schema()
+          .property('extendedOption', new Schema('string').default('extended-default'));
         static moduleInject = true;
       }
 
       moduleManager.registerInstance(new ExtendedService());
       await moduleManager.run({argv:[]});
 
-      const service = moduleManager.resolve('extended-service');
+      const service = moduleManager.getModuleInstance('extended-service');
       assert.equal(service.baseOption, 'base-default');
       assert.equal(service.extendedOption, 'extended-default');
     });
@@ -76,7 +78,8 @@ describe('ModuleManager - Advanced Patterns', function() {
       class ServiceA {
         static moduleInfo = {
           name: 'service-alpha',
-          configurables: [{ field: 'optionA', type: 'string', default: 'A' }],
+          schema: new Schema()
+            .property('optionA', new Schema('string').default('A')),
           inject: true
         };
       }
@@ -84,7 +87,8 @@ describe('ModuleManager - Advanced Patterns', function() {
       // Using individual module* properties
       class ServiceB {
         static moduleName = 'service-beta';
-        static moduleConfigurables = [{ field: 'optionB', type: 'string', default: 'B' }];
+        static moduleSchema = new Schema()
+          .property('optionB', new Schema('string').default('B'));
         static moduleInject = true;
       }
 
@@ -95,13 +99,14 @@ describe('ModuleManager - Advanced Patterns', function() {
       moduleManager.register(ServiceB);
       moduleManager.register(ServiceC, {
         name: 'service-gamma',
-        configurables: [{ field: 'optionC', type: 'string', default: 'C' }],
+        schema: new Schema()
+          .property('optionC', new Schema('string').default('C')),
         inject: true
       });
 
-      const serviceA = moduleManager.resolve('service-alpha');
-      const serviceB = moduleManager.resolve('service-beta');
-      const serviceC = moduleManager.resolve('service-gamma');
+      const serviceA = moduleManager.getModuleInstance('service-alpha');
+      const serviceB = moduleManager.getModuleInstance('service-beta');
+      const serviceC = moduleManager.getModuleInstance('service-gamma');
 
       await moduleManager.run({argv:[]});
 
@@ -116,16 +121,13 @@ describe('ModuleManager - Advanced Patterns', function() {
     it('should handle nested configuration objects', async function() {
       class NestedConfigModule {
         static moduleInfo = {
-          configurables: [
-            { child: 'database', configurables: [
-                { field: 'host', type: 'string', default: 'localhost' },
-                { field: 'port', type: 'number', default: 5432 },
-                { child: 'credentials', configurables: [
-                    { field: 'username', type: 'string', default: 'admin' },
-                    { field: 'password', type: 'string', default: 'password' }
-                  ]}
-              ]}
-          ],
+          schema: new Schema()
+            .property('database', new Schema()
+              .property('host', new Schema('string').default('localhost'))
+              .property('port', new Schema('number').default(5432))
+              .property('credentials', new Schema()
+                .property('username', new Schema('string').default('admin'))
+                .property('password', new Schema('string').default('password')))),
           inject: true
         };
       }
@@ -145,7 +147,7 @@ describe('ModuleManager - Advanced Patterns', function() {
           }
         }
       });
-      const module = moduleManager.resolve('nested-config-module');
+      const module = moduleManager.getModuleInstance('nested-config-module');
 
       assert.equal(module.database.host, 'db.example.com');
       assert.equal(module.database.port, 5432);
@@ -159,29 +161,30 @@ describe('ModuleManager - Advanced Patterns', function() {
       class FooPlugin {
         static moduleInfo = {
           name: 'foo',
-          configurables: [
-            { field: 'p', type: 'string', default: 'foo' }
-          ],
+          schema: new Schema()
+            .property('p', new Schema('string').default('foo')),
           provides: 'Plugin'
         };
       }
       class BarPlugin {
         static moduleInfo = {
           name: 'bar',
-          configurables: [
-            { field: 'p', type: 'string', default: 'bar' }
-          ],
+          schema: new Schema()
+            .property('p', new Schema('string').default('bar')),
           provides: 'Plugin'
         }
       }
       class QuxPlugin {
         static moduleName = 'qux';
-        static moduleConfigurables = [{ field: 'p', type: 'string', default: 'qux' }]
+        static moduleSchema = new Schema()
+          .property('p', new Schema('string').default('qux'));
         static moduleProvides = 'Plugin';
       }
       class App {
         static moduleInfo = {
-          configurables: [{ field: 'plugins', type: '[Plugin]' }],
+          schema: new Schema()
+            .property('plugins', new Schema('array')
+              .property('*', new Schema('Plugin'))),
           isMain: true
         }
       }
@@ -197,17 +200,17 @@ describe('ModuleManager - Advanced Patterns', function() {
           }
         }
       });
-      let app = moduleManager.resolve('app');
+      let app = moduleManager.getModuleInstance('app');
       assert.equal(app.plugins.length, 2 );
       assert.equal(app.plugins[0].p, 'foo' );
       assert.equal(app.plugins[1].p, 'qux' );
 
       // we should not have instantiated the bar module:
-      let fooModule = moduleManager.getModule('foo');
+      const fooModule = moduleManager.getModule('foo');
       assert.notEqual(fooModule.instance, undefined );
-      let barModule = moduleManager.getModule('bar');
+      const barModule = moduleManager.getModule('bar');
       assert.equal(barModule.instance, undefined)
-      let quxModule = moduleManager.getModule('qux');
+      const quxModule = moduleManager.getModule('qux');
       assert.notEqual(quxModule.instance, undefined );
 
 
@@ -224,7 +227,7 @@ describe('ModuleManager - Advanced Patterns', function() {
           }
         }
       });
-      app = moduleManager.resolve('app');
+      app = moduleManager.getModuleInstance('app');
       assert.equal(app.plugins.length, 3 );
       assert.equal(app.plugins[0].p, 'foo' );
       assert.equal(app.plugins[1].p, 'bar' );
@@ -238,24 +241,25 @@ describe('ModuleManager - Advanced Patterns', function() {
     it('should support dynamic provider selection based on configuration', async function() {
       class FileStorage {
         static moduleInfo = {
-          configurables: [{ field: 'path', type: 'string', default: '/tmp' }]
+          schema: new Schema()
+            .property('path', new Schema('string').default('/tmp'))
         };
         getType() { return 'file'; }
       }
 
       class S3Storage {
         static moduleInfo = {
-          configurables: [{ field: 'bucket', type: 'string' }]
+          schema: new Schema()
+            .property('bucket', new Schema('string'))
         };
         getType() { return 's3'; }
       }
 
       class App {
         static moduleInfo = {
-          configurables: [
-            { field: 'storageType', type: 'string', default: 'file', required: true },
-            { field: 'storage', type: 'storage' }
-          ],
+          schema: new Schema()
+            .property('storageType', new Schema('string').default('file').required())
+            .property('storage', new Schema('storage')),
           isMain: true,
           inject: true
         };
@@ -265,42 +269,42 @@ describe('ModuleManager - Advanced Patterns', function() {
       moduleManager.register(S3Storage);
 
       // Register a resolver to enable dynamic resolution
-      moduleManager.defineResolverType('storage', (alias, config) => {
-        if (config.app?.storageType === undefined) {
+      moduleManager.reference('storage', {dynamicModuleName: (alias, config) => {
+        if (config?.app?.storageType === undefined) {
           return undefined;
         }
         // Use the storageType field to determine which provider to use
-        if (config.app?.storageType === 's3') {
+        if (config?.app?.storageType === 's3') {
           return 's3-storage';
         } else {
           return 'file-storage';
         }
-      });
+      }});
 
       moduleManager.register(App);
 
       // Test with file storage (default)
       await moduleManager.run({argv:[]});
-      let app = moduleManager.resolve('app');
+      let app = moduleManager.getModuleInstance('app');
       assert.equal(app.storage.getType(), 'file');
 
       // Reset and test with S3 storage
       moduleManager = new ModuleManager();
       moduleManager.register(FileStorage);
       moduleManager.register(S3Storage);
-      moduleManager.defineResolverType('storage', (value, config) => {
+      moduleManager.reference('storage', {dynamicModuleName: (value, config) => {
         if (value !== 'storage') {
           return value;
         }
-        if (config.app?.storageType === undefined) {
+        if (config?.app?.storageType === undefined) {
           return undefined;
         }
-        if (config.app?.storageType === 's3') {
+        if (config?.app?.storageType === 's3') {
           return 's3storage';
         } else {
           return 'file-storage';
         }
-      });
+      }});
       moduleManager.register(App);
 
       await moduleManager.run({
@@ -314,7 +318,7 @@ describe('ModuleManager - Advanced Patterns', function() {
         }
       });
 
-      app = moduleManager.resolve('app');
+      app = moduleManager.getModuleInstance('app');
       assert.equal(app.storage?.getType(), 's3');
     });
   });

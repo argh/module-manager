@@ -1,24 +1,23 @@
 import { setTimeout } from 'node:timers/promises';
-import { ModuleManager } from '../src/module-manager.js';
-import { Configurator, ConfiguratorError } from '@versionzero/configurator';
+import { ModuleManager, Schema } from '@versionzero/module-manager';
 
 // More complicated Hello World Example
 //
 // This is almost exactly the same as the "hello-world-advanced" example (read that one first),
-// but this one but demonstrates user-provided module resolution instead of relying on the built-in
-// "Provider Resolver".  To make that clear, we'll use the word "Style" in this example.
+// but this example demonstrates user-resolved module references instead of relying on the built-in
+// "provider"-based system.  To make that clear, we'll use the word "Style" in this example.
 
 /** Abstract base class for demonstrating module inheritance */
-class GreetingStyle {
-  static moduleInfo = {
-    configurables: [ {field: 'capitalize', type: 'boolean', inherit: true} ],
-    inject: true // adding an explicit request for injection because we're adding an init() that disables
-    // note that "provides" has been removed here, as we're going to handle it ourselves..
-  }
+class AbstractGreetingStyle {
+  // Define common configurables of our greeting style modules
+  static moduleSchema = new Schema().property('capitalize', Schema.inherit())
+  // note that we are *not* advertising a "provides"
+
   /** @type {boolean} - a simple flag to demonstrate injectable configuration */
   capitalize = false;
 
-  /** getGreeting - the public access method that delegates to the per-implementation _greeting getter
+  /**
+   * getGreeting - the public access method that delegates to the per-implementation _greeting getter
    * @returns {string}
    */
   getGreeting() {
@@ -28,7 +27,7 @@ class GreetingStyle {
     return this.capitalize ? this._greeting.toUpperCase() : this._greeting;
   }
 
-  /** @abstract - override in custom GreetingProviders */
+  /** @abstract */
   get _greeting() { throw new Error('not implemented'); }
 
   /** @type {boolean} - flag set to demonstrate module lifecycle */
@@ -42,33 +41,53 @@ class GreetingStyle {
   }
 }
 
-class FormalGreetingStyle extends GreetingStyle {
+class FormalGreetingStyle extends AbstractGreetingStyle {
   static moduleName = 'formal-greeting';
   get _greeting() { return 'hello'; }
 }
 
-class InformalGreetingStyle extends GreetingStyle {
+class InformalGreetingStyle extends AbstractGreetingStyle {
   static moduleName = 'informal-greeting';
   get _greeting() { return 'hi'; }
 }
 
 class Greeter {
-  static moduleConfigurables = [
-    {field: 'style', type: 'GreetingStyle', required: true, description: 'style of greeting', valueDescription: 'formal-greeting|informal-greeting',
-      validator: value => {
-      if (value instanceof GreetingStyle) {
-        return value;
-      }
-      else {
-        throw new Error(`not a GreetingStyle`)
-      }
-      }},
-    {field: 'capitalize', type: 'boolean', default: false, required: false, description: 'flag to request the greeting be capitalized'},
-    {field: 'initDelay', type: 'number', default: 1, validator: '$positive', required: true, advanced: true}
-  ]
-  static moduleReferences = [FormalGreetingStyle, InformalGreetingStyle];
+  static moduleSchema = new Schema()
+    // we want a GreetingStyle injected, so we use a reference schema that will be defined below
+    .property('style', new Schema('GreetingStyle')
+      .required()
+      .meta('valueDescription', 'formal-greeting|informal-greeting')
+      .meta('advanced')  // de-emphasize this verbose approach in the command line help
+      .meta('description', 'style of greeting')
+      .validator((value, config, location, options) => {
+        if (value instanceof AbstractGreetingStyle) {
+          return value;
+        }
+        throw new Error(`not a GreetingStyle`);
+      })
+    )
+    .property('capitalize', new Schema('boolean').default(false).required(false).meta('description', 'flag to request the greeting be capitalized'))
+    .property('initDelay', new Schema('number').default(1).validator('$positive').required().meta('advanced', true))
 
-  /** @type {GreetingStyle} - configurable provider */
+  // We could define these modules at the top level, but that would make them feel "global" (e.g. top level names
+  // in the command line and environment variables), whereas they are semantically "private" to the `Greeter`.
+  //static moduleDefinitions = [FormalGreetingStyle, InformalGreetingStyle];
+
+  // So instead, we'll define them as `relative`:
+  static moduleDefinitions = [
+    // The `relative` option means these module *configurations* will be injected inside the containing Greeter
+    // module instance as camelCase properties (e.g. .formalGreeting).  It is important to understand that this
+    // is *not* the instance.  To get the instance injected, you must define a property with a module reference
+    // schema type (e.g. `FormalGreeting` for a concrete module reference, or `GreetingStyle` that we define
+    // below.  If you use `relative`, be careful to avoid naming conflicts!
+    { ModuleClass: FormalGreetingStyle, relative: true },
+    { ModuleClass: InformalGreetingStyle, relative: true }
+  ];
+
+  /** @type {boolean} - configurable setting for capitalization */
+  capitalize = false;
+
+  /** @type {AbstractGreetingStyle} - configurable provider */
   style;
 
   /** @type {number} - configurable async fake work delay in milliseconds */
@@ -76,8 +95,9 @@ class Greeter {
 
   /**
    * @typedef GreeterConfig
-   * @property {GreetingStyle} [style] - configurable provider
+   * @property {AbstractGreetingStyle} [style] - configurable provider
    * @property {number} [initDelay] - fake some work, configurable delay in milliseconds
+   * @property {boolean} [capitalize] - capitalization setting
    */
 
   /**
@@ -89,24 +109,24 @@ class Greeter {
   async init(config) {
     this.initDelay = config.initDelay;
     this.style = config.style;
+    this.capitalize = config.capitalize;
 
     await setTimeout(this.initDelay);  // pretend to do work
   }
 
   greet(recipient) {
-    const greeting = this.style.getGreeting();
-    console.log(`${greeting} ${recipient}`);
+    const greeting = this.style.getGreeting();  // greeting capitalization inherits ours
+    console.log(`${greeting} ${this.capitalize? recipient.toUpperCase() : recipient}`);
   }
 }
 
 class ComplicatedWelcomeApp {
   static moduleInfo = {
     name: 'welcome',
-    configurables: [
-      {field: 'recipient', default: 'world', description: 'who to greet'},
-      {field: 'greeter', type: 'Greeter', required: true, internal: true},
-      {field: 'informal', type: 'boolean', default: false, description: 'shorthand flag to request informal greeting'}
-    ]
+    schema: new Schema()
+      .property('recipient', new Schema('string').default('world').meta('description', 'who to greet'))
+      .property('greeter', new Schema('Greeter').required().meta('internal', true))
+      .property('informal', new Schema('boolean').default(false).meta('description', 'shorthand flag to request informal greeting'))
   }
   /** @type {string} - configurable recipient, module default or other configured value will get injected */
   recipient = 'everyone';
@@ -120,7 +140,7 @@ class ComplicatedWelcomeApp {
    * In this case, we're explicitly handling dependency injection because we don't have a class
    * property for the "informal" flag (it's a config-only convenience property).
    *
-   * @param config
+   * @param {object} config
    * @returns {Promise<void>}
    */
   async init(config) {
@@ -143,52 +163,61 @@ class ComplicatedWelcomeApp {
   }
 }
 
+const context = (process.env.MODULE_MANAGER_TEST === 'true')?
+  {
+    // try setting the lifecycle timeout close to the init delay to fake occasional timeout errors
+    // defaults: {greeter: {initDelay: 2000}, moduleManager: {lifecycleTimeoutMillis: 2001}},
+    env: {WELCOME_RECIPIENT: 'peeps'},
+    //argv: [ '--help', 'advanced' ]
+    //argv: [ '--informal=false' ]
+    //argv: [ '--greeter-style', 'informal-greeting', '--gc'],
+    argv: ['-ir', 'zev!!', '--gc']
+  }
+  : {}
+
+
 try {
-  await new ModuleManager({configurator: new Configurator({dumpEnabled: true})})
+  await new ModuleManager()
     .register(Greeter)
     .register(ComplicatedWelcomeApp)
-    .defineResolverType('GreetingStyle', (value, config, type) => {
-      // Note that resolvers get the global config, not the per-module view
-
-      // This (unusual) resolver handles two different approaches to resolution;
-      // 1. an explicitly set value (e.g. --ggp informal-greeting)
-      // 2. checking a separate convenience flag (--informal)
-      // You'd usually pick one strategy, or at least just emphasize one approach and mark the
-      // other field as "hidden" or "advanced" to avoid confusion.
-
-      if (value !== type.typeName) {
-        // The default value is its own type name, so if it's anything else, then there has been an assignment.
-        // We can return a string (which will itself be resolved) or a module instance (which will be used directly).
-        return value;
-      }
-
-      if (config.welcome?.informal === true) {
-        return 'informal-greeting';
-      }
-      else if (config.welcome?.informal === false) {
-        return 'formal-greeting';
-      }
-      else {
-        return undefined;  // can't resolve yet (will retry until configuration stabilizes)
-      }
-
-    })
-    .run(
+    // Here we explicitly create a module reference, which creates a named schema that returns a singleton module instance.
+    .reference('GreetingStyle',
       {
-        // try setting the lifecycle timeout close to the init delay to fake occasional timeout errors
-        // defaults: {greeter: {initDelay: 2000}, moduleManager: {lifecycleTimeoutMillis: 2001}},
-        env: {WELCOME_RECIPIENT: 'peeps'},
-        //argv: [ '--help', 'advanced' ]
-        //argv: [ '--informal=false' ]
-        argv: [ '--greeter-style', 'informal-greeting', '--gc']
-      }
-    )
+        // Any defined "dynamicModuleName" option is invoked during the reference schema normalization pipeline.
+        dynamicModuleName: (value, config, location, _options) => {
+          // This reference is unusual in that it allows two different approaches to resolution:
+          // 1. an explicitly set value (e.g. --greeter-style informal-greeting); we marked this as the "advanced" approach
+          // 2. checking a separate convenience flag (--informal)
+
+          const m = location.schema.metadata['ModuleName'];
+
+          if (m && m !== value) {
+            // The default value is its own name, so if it's anything else, then there has been an assignment that
+            // we need to honor, so we will just return it.
+            return value;
+          }
+          // No explicit assignment, so we'll check if the separate "informal" flag has an assignment.
+
+          if (config?.welcome?.informal === true) {
+            return 'informal-greeting'; // gets normalized to InformalGreeting
+          }
+          else if (config?.welcome?.informal === false) {
+            return 'FormalGreeting';    // or use regular normalized form
+          }
+          else {
+            return undefined;  // can't resolve yet (will retry until configuration stabilizes)
+          }
+        }})
+    .run(context)
   process.exit(0);
 }
 catch (error) {
-  console.error(`${error.name}: ${error.message}`);
-  if (error instanceof ConfiguratorError) {
-    console.error('Run with --help for usage information.')
+  let message = error.message;
+  if (error.cause?.message) {
+    message += ` (${error.cause.message})`;
   }
+  console.error(`${error.name}: ${message}`);
+  console.error('Run with --help for usage information.')
+
   process.exit(1);
 }

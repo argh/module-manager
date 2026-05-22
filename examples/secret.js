@@ -1,6 +1,8 @@
-//import { ModuleManager} from '@versionzero/module-manager';
-import { ModuleManager } from '../src/module-manager.js';
+import { ModuleManager} from '@versionzero/module-manager';
+import { Schema } from '@versionzero/configurator';
 import crypto from 'crypto';
+
+const s = Schema.create;
 
 // Simple command selector example
 //
@@ -13,18 +15,17 @@ import crypto from 'crypto';
 class CryptoCommand {
   static moduleInfo = {
     provides: 'Command',
-    configurables: [
-      {field: 'key', type: 'string', required: true},
-      {field: 'encoding', inherit: true, required: true}
-    ]
+    schema: s()
+      .property('key', s('string').required())
+      .property('encoding', Schema.inherit().required())
   }
   execute() { throw new Error('not implemented')}
 }
 
 class Encrypt extends CryptoCommand {
-  static moduleConfigurables = [
-    {field: 'text', type: 'string', required: true, general: true, description: 'text to encrypt', valueDescription: 'string-to-encrypt'}
-  ]
+  static moduleSchema = s().selection().property('text',
+    s('string').required().meta('general').meta('description', 'text to encrypt').meta('valueDescription', 'string-to-encrypt'))
+
   execute() {
     const iv = crypto.randomBytes(12);
     const keyBuffer = crypto.scryptSync(this.key, 'salt', 32);
@@ -36,9 +37,9 @@ class Encrypt extends CryptoCommand {
 }
 
 class Decrypt extends CryptoCommand {
-  static moduleConfigurables = [
-    {field: 'data', type: 'string', required: true, general: true, description: 'data to decrypt', valueDescription: 'encrypted-string'}
-  ]
+  static moduleSchema = s().selection().property('data',
+    s('string').required().meta('general').meta('description', 'data to decrypt').meta('valueDescription', 'encrypted-string'))
+
   execute() {
     const [ivHex, encryptedHex, tagHex] = this.data.split(':');
     const keyBuffer = crypto.scryptSync(this.key, 'salt', 32);
@@ -49,47 +50,28 @@ class Decrypt extends CryptoCommand {
   }
 }
 
-// This application module defines several fields, but the most important one for this example is the "command" field,
+// This application module defines several properties, but the most important one for this example is the "command" property,
 // which is marked as a selector.
 //
-// Like general fields, selectors are parsed on the command line as bare arguments without any hyphens.  Unlike general
-// fields, all subsequent command line options are scoped to the module that they select.
+// Like general properties, selectors are parsed on the command line as bare arguments without any hyphens.  Unlike general
+// properties, all subsequent command line options are scoped to the module that they select.
 //
-// We are injecting the internal "Configurator" so that we can leverage its configuration formatting capabilities
+// We are injecting the compiled schema so that we can leverage its configuration formatting capabilities
 // and demonstrate what a populated configuration file might look like for this app.
 
 class SecretApp {
   static moduleInfo = {
     name: 'secret',
-    configurables: [
-      {field: 'configurator', type: 'Configurator', internal: true, description: 'configurator instance for debugging'},
-      {field: 'debug', type: 'boolean', hidden: true, description: 'enable hidden debug mode' },
-      {field: 'encoding', type: 'string', default: 'hex', validator: {$in: ['hex', 'base64']}, description: 'encoding to use for data', advanced: true},
-      {field: 'command', type: 'Command', selector: true, required: true}],
-    selections: [
-      Encrypt,                                                           // short form uses defaults
-      { selector: 'command', 'selection': 'decrypt', module: Decrypt }   // long form lets you override
-    ],
-    inject: true,  // we have an init(), but still want automatic injection
-    config: 'full' // request the full configuration rather than the module-specific configuration
+    schema: s()
+      .property('encoding', s('string').default('hex').values(['hex', 'base64']).meta('description', 'encoding to use for data').meta('advanced'))
+      .property('command', s('Command').selector().required()),
+    definitions: [
+      { ModuleClass: Encrypt, relative: true },
+      { ModuleClass: Decrypt, relative: true }
+    ]
   }
   command;
 
-  // We're implementing init() just to intercept and display the configuration.
-
-  init(config) {
-    if (this.debug) {
-      // Note that even though the configuration has been populated with actual module instances,
-      // the format() method outputs their original "input" name as if it were an assigned value
-      // specified in a config file to be loaded with --config.
-      //
-      // See other examples for how to use --dump to accomplish the same thing.
-      // (Format normally omits defaults and "internal" fields, but you can pass true as the
-      // second argument to get them included.)
-
-      console.log(`Configuration data: ${this.configurator.format(config /*, true */)}`)
-    }
-  }
   main() {
 
     // Selector Commands are an illusion for user-friendly command-line parsing.
@@ -109,8 +91,7 @@ try {
       // comment out these context properties to use the actual environment and command line
       env: {'SECRET_ENCODING': 'base64'},
       //argv: ['encrypt', '--key', 'password123', 'hello world'],
-      argv: ['decrypt', '--key', 'password123', '6bsh4mEfXQy7ExX/:05V6UisWjDV2p1A=:vF/xRxjxBX10YXt5YPkaDA=='],
-      overrides: {secret: {debug: true}}
+      argv: ['decrypt', '--key', 'password123', '6bsh4mEfXQy7ExX/:05V6UisWjDV2p1A=:vF/xRxjxBX10YXt5YPkaDA==', /*'--dump=-'*/]
     });
 }
 catch (error) {

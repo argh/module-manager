@@ -40,35 +40,60 @@ in the first place.
 Let's write "Hello World" the hard way, but use `ModuleManager` to make it a little less painful:
 
 ```js title="example.js"
-import { ModuleManager } from '@versionzero/module-manager';
+import { ModuleManager, Schema } from '@versionzero/module-manager';
 
-class GreetingProvider {
+class GreetingProvider
+{
   static moduleProvides = 'Greeting';
 
-  running = false;  
+  running = false;
+
   getGreeting(capitalize) {
     if (!this.running) { throw new Error('not running'); }
     return capitalize ? this._greeting.toUpperCase() : this._greeting;
   }
-  get _greeting() { throw new Error('not implemented'); }
-  async start() { this.running = true; }
-  async stop() { this.running = false; }
+
+  get _greeting() {
+    throw new Error('not implemented');
+  }
+
+  async start() {
+    this.running = true;
+  }
+
+  async stop() {
+    this.running = false;
+  }
 }
 
-class Formal extends GreetingProvider {
-  get _greeting() { return 'hello'; }
-}
-class Informal extends GreetingProvider {
-  static moduleName = 'informal';
-  get _greeting() { return 'hi'; }
+class Formal
+  extends GreetingProvider
+{
+  get _greeting() {
+    return 'hello';
+  }
 }
 
-class Greeter {
+class Informal
+  extends GreetingProvider
+{
+  get _greeting() {
+    return 'hi';
+  }
+}
+
+class Greeter
+{
   static moduleInfo = {
-    configurables: [
-      {field: 'provider', type: 'Greeting', required: true, flagHint: 'p', description: 'select a greeting type'},
-      {field: 'capitalize', type: 'boolean', default: false, required: false, description: 'flag to request the greeting be capitalized'}
-    ],
+    schema: new Schema()
+      .property('provider',
+        new Schema('Greeting').default('informal')
+                              .required()
+                              .meta('flagHint', 'p')
+                              .meta('description', 'select a greeting type'))
+      .property('capitalize',
+        new Schema('boolean').default(false)
+                             .meta('description', 'flag to request the greeting be capitalized')),
     references: [Formal, Informal]  // these will get registered...
   }
   provider;
@@ -80,13 +105,13 @@ class Greeter {
   }
 }
 
-class WelcomeApp {
+class WelcomeApp
+{
   static moduleInfo = {
     name: 'welcome',
-    configurables: [
-      {field: 'recipient', default: 'world'},
-      {field: 'greeter', type: 'Greeter', hidden: true, required: true}
-    ]
+    schema: new Schema()
+      .property('recipient', new Schema('string').default('world'))
+      .property('greeter', new Schema('Greeter').required())
   }
   recipient = 'everyone';
   greeter;
@@ -96,20 +121,29 @@ class WelcomeApp {
   }
 }
 
-await new ModuleManager()
-  .register(Greeter)
-  .register(WelcomeApp)
-  .run()
+try {
+  await new ModuleManager()
+    .register(Greeter)
+    .register(WelcomeApp)
+    .run()
+}
+catch (error) {
+  const cause = error.cause?.message ? ` (${error.cause.message})` : '';
+  console.error(`${error.name}: ${error.message}${cause}`);
+}
+
 ```
 We get automatic configuration management, and module instances dependency-injected where requested:
 
 ```aiignore
 % node welcome.js --help
 Usage: welcome [options]
-  --greeter-provider (-p) <formal|informal> - select a greeting type (required)
-  --greeter-capitalize (--gc) [true|false]  - flag to request the greeting be capitalized
-  --recipient (-r) <string-value>           - (default:world)
-
+  --config (-C) [path|-]                    - load configuration from file (or - for stdin)
+  --greeter-provider (-p) <formal|informal> - select a greeting type (required, default:informal)
+  --help (-h) [advanced]                    - display help information
+  --recipient (-r) [string]                 - (default:world)
+  --greeter-capitalize (--gc) [true|false]  - flag to request the greeting be capitalized (default:false)
+  
 % node welcome.js -p formal
 hello world
 % export WELCOME_RECIPIENT=peeps

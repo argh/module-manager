@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { AppModule } from '../src/app-module.js';
 import { ModuleManager } from '../src/module-manager.js';
 import { EventEmitter } from 'node:events';
+import { Schema } from '@versionzero/configurator';
 
 describe('AppModule Lifecycle', () => {
   let processExit;
@@ -15,9 +16,8 @@ describe('AppModule Lifecycle', () => {
   class TestApp extends AppModule {
     static moduleInfo = {
       name: 'test-app',
-      configurables: [
-        { field: 'configValue', type: 'string', default: 'initial' }
-      ],
+      schema: new Schema()
+        .property('configValue', new Schema('string').default('initial')),
       isMain: true,
       reload: true
     }
@@ -181,8 +181,12 @@ describe('AppModule Lifecycle', () => {
   
   it('should handle uncaught exceptions', async () => {
     let exitCode;
+    const events = [];
     testEvents.on('process-exit', (code) => { exitCode = code; });
-    
+
+    testEvents.on('stop', () => events.push('stop'));
+    testEvents.on('terminate', () => events.push('terminate'));
+
     const runPromise = manager.run({ argv: [] });
     await waitForAppStart();
     
@@ -192,5 +196,8 @@ describe('AppModule Lifecycle', () => {
 
     await assert.rejects(runPromise);
     assert.equal(exitCode, 1);
+
+    assert.deepEqual(events, ['stop', 'terminate']);
+
   });
 });
