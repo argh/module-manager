@@ -1,6 +1,6 @@
 {
   "name": "@versionzero/module-manager",
-  "version": "0.1.1-main.4",
+  "version": "0.1.1-main.5",
   "description": "Configuration, dependency injection, and lifecycle management for modular applications",
   "license": "Apache-2.0",
   "author": "Jolly Roger <argh@v0.net> (https://github.com/argh)",
