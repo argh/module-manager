@@ -9,16 +9,23 @@ import { ModuleRepo } from './module-repo.js';
 
 /** @import {ModuleConstructable, ModuleOptions} from './types.js' */
 
+/**
+ * @typedef ModuleManagerOptions
+ * @property {number} [lifecycleTimeoutMillis] - Timeout for lifecycle methods.
+ * @property {Configurator} [configurator] - Optional configurator instance to use.
+ * @property {number} [sequence] - Optional sequence number override to use for configuration prioritization.
+ * @property {string} [name] - Optional override name to use for this module.
+ * @property {Schema|CompiledSchema|object} [schema]
+ */
+
 const LIFECYCLE_DEFAULT_TIMEOUT = 30 * 1000;
 
 /**
- * @module ModuleManager
  * Simple dependency injection container with lifecycle management.
  */
 export class ModuleManager
 {
   /**
-   * ModuleRegistry module info for DI.
    * @returns {ModuleOptions}
    */
   static get moduleInfo() {
@@ -41,16 +48,7 @@ export class ModuleManager
   #configurator;
 
   /**
-   * @typedef ModuleManagerOptions
-   * @property {number} [lifecycleTimeoutMillis] - Timeout for lifecycle methods.
-   * @property {Configurator} [configurator] - Optional configurator instance to use.
-   * @property {number} [sequence] - Optional sequence number override to use for configuration prioritization.
-   * @property {string} [name] - Optional override name to use for this module.
-   * @property {Schema|CompiledSchema|object} [schema]
-   */
-
-  /**
-   * Create a new ModuleRegistry instance.
+   * Create a new `ModuleManager` instance.
    *
    * @param {ModuleManagerOptions} [options]
    */
@@ -67,6 +65,13 @@ export class ModuleManager
     this.#configurator = options?.configurator ?? new Configurator({schema: options?.schema ?? new Schema('object')});
     this.#repo = new ModuleRepo(this.#configurator);
 
+    /**
+     * Available for other modules to request application shutdown.
+     *
+     * Modules can get the `ModuleManager` injected using DI, and call `.abortController.abort()`.
+     *
+     * @type {AbortController}
+     */
     this.abortController = new AbortController();
 
     // Self-register ourselves as a module
@@ -91,14 +96,12 @@ export class ModuleManager
 
 
   /**
-   * Register a module with a ModuleClass that can be instantiated via a no-arguments constructor
+   * Register a module with a `ModuleClass` that can be instantiated via a no-arguments constructor
    *
-   * A well-formed ModuleClass will either provide a moduleInfo static property containing multiple module
-   * settings, or individual static properties for each setting.  For example, .moduleInfo.name or .moduleName.
+   * A well-formed `ModuleClass` will either provide a `moduleInfo` static property containing multiple module
+   * settings, or individual static properties for each setting.  For example, `.moduleInfo.name` or `.moduleName`.
    *
    * Modules are stored internally keyed by the pascal-cased version of their name.
-   * todo - allow multiple "provides"; array/set/etc.
-   *        provides = new Set(provides == null ? [] : [provides].flat());
    *
    * @param {ModuleConstructable} ModuleClass - Class or factory function with static metadata.
    * @param {ModuleOptions} [options] - Optional module properties
@@ -124,7 +127,7 @@ export class ModuleManager
   }
 
   /**
-   * Get a previously registered module by name or ModuleClass.
+   * Get a previously registered module by name or `ModuleClass`.
    * @param {string|ModuleConstructable} moduleRequest
    * @returns {Module|undefined}
    */
@@ -133,7 +136,7 @@ export class ModuleManager
   }
 
   /**
-   * Get the instantiated value of a previously registered module by name or ModuleClass.
+   * Get the instantiated value of a previously registered module by name or `ModuleClass`.
    * @param {string} moduleRequest
    * @returns {any}
    */

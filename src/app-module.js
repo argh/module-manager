@@ -4,11 +4,15 @@ import { setTimeout } from 'node:timers/promises';
 import { Schema } from '@versionzero/configurator';
 
 /** @import {ModuleManager} from './module-manager.js' */
-/**
- * @module AppModule
- * Provides application-level services, including a logger and a shutdown signal.
- */
 
+/**
+ * AppModule is a convenience "main" module that can be used to keep an app running until work is complete.
+ *
+ * Hooks signals and exceptions to ensure clean shutdown, as well as triggering reinitialization on SIGHUP.
+ *
+ * Use as-is to run until `ModuleManager` is signaled to stop, or subclass to provide your own implementation
+ * of the main or tick handlers.
+ */
 export class AppModule extends EventEmitter
 {
   static get moduleInfo() {
@@ -36,6 +40,11 @@ export class AppModule extends EventEmitter
     this.hooksEnabled = true;
   }
 
+  /**
+   * Lifecycle init hook
+   *
+   * @returns {Promise<void>}
+   */
   async init() {
     // properties were injected, but let's check what the logger was set to...
     if (this.logger) {
@@ -50,10 +59,24 @@ export class AppModule extends EventEmitter
     }
   }
 
+  /**
+   * `AppModule` subclasses can override this method to get called every `tickRate` milliseconds.
+   *
+   * @returns {Promise<void>}
+   * @abstract
+   * @protected
+   */
   async _tick() {
-    // if you don't want to implement main, you can override this to have it called periodically
+    //
   }
 
+  /**
+   * `AppModule` manages a periodic "tick" loop.
+   *
+   * If you subclass `AppModule` and override `_tick()`, you will get called every `tickRate` milliseconds.
+   *
+   * @returns {Promise<void>}
+   */
   async start() {
     if (this.moduleManager === undefined) {
       throw new Error('AppModule not initialized');
@@ -79,6 +102,14 @@ export class AppModule extends EventEmitter
     })();
   }
 
+  /**
+   * The default `main` implementation will simply wait until module manager is signaled.
+   *
+   * This behavior works well for `AppModule` subclasses that use the "tick" functionality.
+   * Alternatively, subclasses can replace `main` with their own implementation.
+   *
+   * @returns {Promise<any>}
+   */
   async main() {
     if (this._mainPromise) {
       return this._mainPromise;
@@ -175,6 +206,14 @@ export class AppModule extends EventEmitter
         })
   }
 
+  /**
+   * Enable or disable hooking signals and exception handlers
+   * @returns {boolean}
+   */
+  get hooksEnabled() {
+    return Boolean(this._hooksEnabled);
+  }
+
   set hooksEnabled(value) {
     if (value) {
       this.enableHooks();
@@ -183,10 +222,10 @@ export class AppModule extends EventEmitter
       this.disableHooks();
     }
   }
-  get hooksEnabled() {
-    return this._hooksEnabled;
-  }
 
+  /**
+   * Disable signal/exception hooks
+   */
   disableHooks() {
     if (!this._hooksEnabled) {
       return;
@@ -223,6 +262,9 @@ export class AppModule extends EventEmitter
 
   }
 
+  /**
+   * Enable signal/exception hooks
+   */
   enableHooks() {
     if (this._hooksEnabled) {
       return;
