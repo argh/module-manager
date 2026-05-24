@@ -18,6 +18,7 @@ export class ModuleReference {
    * @param {string} name
    * @param {ModuleRepo} repo
    * @param {ModuleReferenceOptions} [options]
+   * @internal
    */
   constructor(name, repo, options) {
     this.#name = toPascalCase(name);

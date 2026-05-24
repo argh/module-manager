@@ -8,7 +8,7 @@ import { setTimeout } from 'node:timers/promises';
 /**
  * An instance of a `Module` managed by `ModuleManager`.
  *
- * Do not construct directly;
+ * Do not construct directly.
  */
 export class Module
 {
@@ -16,6 +16,7 @@ export class Module
    * @param {ModuleConstructable} ModuleClass
    * @param {ModuleOptions} [options]
    * @returns {Module}
+   * @internal
    */
   static define(ModuleClass, options) {
     return new Module(ModuleClass, options);
@@ -25,6 +26,7 @@ export class Module
    * @param {!any} instance
    * @param {ModuleOptions} [options]
    * @returns {Module}
+   * @internal
    */
   static defineInstance(instance, options) {
     if (instance === null || typeof instance !== 'object') {
@@ -44,10 +46,13 @@ export class Module
   }
 
   /** @type {new () => any} */
-   #ModuleClass;
+  #ModuleClass;
+
+  /** @type {string} */
+  #name;
 
   /**
-   * Construct a module.  Must provide a ModuleClass
+   * Construct a module.  Must provide a ModuleClass.
    * @param {ModuleConstructable} ModuleClass
    * @param {ModuleOptions} options
    * @internal
@@ -61,8 +66,8 @@ export class Module
     if (typeof this.ModuleClass !== 'function') {
       throw new ModuleError('ModuleClass must be a constructor function');
     }
-    this._name = toPascalCase(options.name ?? this._getModuleSetting('name') ?? this.ModuleClass.name)
-    if (!this._name) {
+    this.#name = toPascalCase(options.name ?? this._getModuleSetting('name') ?? this.ModuleClass.name)
+    if (!this.#name) {
       throw new ModuleError('Module definitions require a name');
     }
     this.instance = options.instance;
@@ -78,7 +83,7 @@ export class Module
 
     this.inject = options.inject ?? this._getModuleSetting('inject');
 
-    this.schema.meta('ModuleName', this._name);
+    this.schema.meta('ModuleName', this.#name);
     if (this.schema.options.default === undefined) {
       this.schema.default({});
     }
@@ -120,9 +125,13 @@ export class Module
 
     this.inject = options.inject ?? this._getModuleSetting('inject') ?? needsInjection;
   }
-  /** @type {string} */
+  /**
+   * The name of the module.
+   *
+   * @type {string}
+   */
   get name() {
-    return this._name;
+    return this.#name;
   }
 
   /** @type {ModuleConstructable} */
@@ -240,7 +249,7 @@ export class Module
 
   /**
    * @param {string} lifecycle
-   * @param {object} options
+   * @param {object} [options]
    * @returns {Promise<void>}
    * @internal
    */
@@ -251,7 +260,12 @@ export class Module
     return this.callWithTimeout(methodName, options);
   }
 
-
+  /**
+   * @param {string} methodName
+   * @param {object} [options]
+   * @return {Promise<void>}
+   * @internal
+   */
   async callWithTimeout(methodName, options) {
     if (!this.instance) {
       return;

@@ -19,7 +19,10 @@ import { ModuleRepo } from './module-repo.js';
 const LIFECYCLE_DEFAULT_TIMEOUT = 30 * 1000;
 
 /**
- * Simple dependency injection container with lifecycle management.
+ * Configuration, dependency injection, and lifecycle management for modular applications.
+ *
+ * Provides services based on lightweight coding conventions or sidecar information rather
+ * than requiring all participating systems to integrate with a framework.
  */
 export class ModuleManager
 {
@@ -56,11 +59,12 @@ export class ModuleManager
   /**
    * Create a new `ModuleManager` instance.
    *
-   * You can provide your own `Configurator` or `Schema` (but not both), or you can access the
+   * You can provide your own `Configurator` or `Schema` (but not both), or use accessors after
+   * construction to tweak their behavior.
    *
    * @param {object} [options]
-   * @param {Schema} [options.schema] - optional existing schema that should be augmented
-   * @param {Configurator} [options.configurator] - optional existing Configurator to use
+   * @param {Schema} [options.schema] - optional existing `Schema` that should be augmented
+   * @param {Configurator} [options.configurator] - optional existing `Configurator` to use
    */
   constructor(options) {
 
@@ -222,6 +226,7 @@ export class ModuleManager
    * Not intended for normal lifecycle use; active instances may
    * hold references to each other that will keep them running.
    * Ensure everything is terminated before calling.
+   * @internal
    */
   clear() {
     this.#repo.clear();
@@ -278,6 +283,18 @@ export class ModuleManager
   }
 
   /**
+   * Configure modules
+   *
+   * Loads configuration per the top-level aggregated module schema.  Each module schema is
+   * gated by a condition that causes it to be skipped if there is no corresponding module instance,
+   * so initially all configuration is skipped except pre-instantiated modules (like the main module).
+   *
+   * However, named references to modules within the active part of the configuration causes them to
+   * be instantiated, which has a cascading effect, activating new schemas, which contain new references,
+   * which trigger new instances...
+   *
+   * (You normally want to use `.run(context)` to both configure *and* run lifecycle methods.)
+   *
    * @param {object} context
    * @returns {Promise<any>}
    */
@@ -290,6 +307,11 @@ export class ModuleManager
   }
 
   /**
+   * Initialize all instantiated modules
+   *
+   * Runs the `init` lifecycle method and/or does dependency injection if the `inject` flag is set.
+   * If the `reload` flag is set, only modules that support hot reloading will be re-initialized.
+   *
    * @param {any} config
    * @param {boolean} [reload]
    * @returns {Promise<void>}
@@ -326,7 +348,6 @@ export class ModuleManager
    * 3. Awaits the `main` module (if any).
    * 4. Stops and terminates the modules.
    * 5. Exits.
-   *
    *
    * @param {any} context
    * @returns {Promise<void>}
