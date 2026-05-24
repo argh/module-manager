@@ -7,6 +7,11 @@ import { toPascalCase } from '@versionzero/configurator/helpers';
 /** @import {ModuleConstructable, ModuleOptions, ModuleReferenceOptions} from './types.js' */
 
 
+/**
+ * An instance of a `ModuleReference` managed by `ModuleManager`.
+ *
+ * Do not construct directly.
+ */
 export class ModuleReference {
   /**
    *
@@ -180,6 +185,10 @@ export class ModuleReference {
   /** @type {string} */
   #name;
 
+  /**
+   * Reference name
+   * @type {string}
+   */
   get name() {
     return this.#name;
   }
@@ -209,6 +218,14 @@ export class ModuleReference {
     }
   }
 
+  get defaultModuleName() {
+    const m = this.#schema.default;
+
+    if (typeof m === 'string' || typeof m === 'function') {
+      return m;
+    }
+    return undefined;
+  }
   set defaultModuleName(m) {
     if (typeof m === 'string' || typeof m === 'function') {
       this.#schema.default(m);
@@ -223,6 +240,12 @@ export class ModuleReference {
   /** @type {Map<string,Module>} */
   #providers = new Map();
 
+  /**
+   * Associate a `Module` as a provider for this `ModuleReference`
+   *
+   * @param {Module} module
+   * @returns {ModuleReference}
+   */
   addProvider(module) {
     this.#providers.set(module.name, module);
 
@@ -234,9 +257,22 @@ export class ModuleReference {
     return this;
   }
 
+  /**
+   * Check if a particular module name corresponds to a known provider
+   *
+   * @param {string} name
+   * @returns {boolean}
+   */
   hasProvider(name) {
     return this.#providers.has(toPascalCase(name));
   }
+
+  /**
+   * Get the provider module with the specified name
+   *
+   * @param {string} name
+   * @returns {Module|undefined}
+   */
   getProvider(name) {
     return this.#providers.get(toPascalCase(name));
   }
@@ -244,14 +280,28 @@ export class ModuleReference {
   /** @type {Module|undefined} */
   #module;
 
+  /**
+   * Get the resolved `Module` associated with this reference
+   *
+   * @returns {Module|undefined}
+   */
   get module() {
     return this.#module;
   }
 
+  /**
+   * Get the *existing* instance associated with the resolved module for this reference.
+   *
+   * @type {any}
+   */
   get instance() {
     return this.#module?.instance;
   }
 
+  /**
+   * Get or construct the instance associated with the resolved module for this reference.
+   * @returns {any}
+   */
   getInstance() {
     return this.#module?.getInstance();
   }

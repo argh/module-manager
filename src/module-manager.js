@@ -13,8 +13,6 @@ import { ModuleRepo } from './module-repo.js';
  * @typedef ModuleManagerOptions
  * @property {number} [lifecycleTimeoutMillis] - Timeout for lifecycle methods.
  * @property {Configurator} [configurator] - Optional configurator instance to use.
- * @property {number} [sequence] - Optional sequence number override to use for configuration prioritization.
- * @property {string} [name] - Optional override name to use for this module.
  * @property {Schema|CompiledSchema|object} [schema]
  */
 
@@ -32,11 +30,13 @@ export class ModuleManager
     return {
       name: 'module-manager',
       schema: new Schema('object')
-        .property('lifecycleTimeoutMillis', new Schema('number').validator('$positive')
-          .default(LIFECYCLE_DEFAULT_TIMEOUT)
-          .meta('description', 'timeout for lifecycle methods')
-          .meta('hidden', true)
-          .meta('advanced', true)),
+        .property('lifecycleTimeoutMillis',
+          new Schema('number').validator('$positive')
+                              .default(LIFECYCLE_DEFAULT_TIMEOUT)
+                              .meta('description', 'timeout for lifecycle methods')
+                              .meta('omitFromSerialize', true)
+                              .meta('hidden', true)
+                              .meta('advanced', true)),
       inject: true
     }
   }
@@ -48,14 +48,21 @@ export class ModuleManager
   #configurator;
 
   /**
+   * @type {number}
+   * @internal
+   */
+  lifecycleTimeoutMillis = LIFECYCLE_DEFAULT_TIMEOUT;
+
+  /**
    * Create a new `ModuleManager` instance.
    *
-   * @param {ModuleManagerOptions} [options]
+   * You can provide your own `Configurator` or `Schema` (but not both), or you can access the
+   *
+   * @param {object} [options]
+   * @param {Schema} [options.schema] - optional existing schema that should be augmented
+   * @param {Configurator} [options.configurator] - optional existing Configurator to use
    */
   constructor(options) {
-
-    /** @type {number} - Timeout for lifecycle methods.  Defaults to 60 seconds. */
-    this.lifecycleTimeoutMillis = LIFECYCLE_DEFAULT_TIMEOUT;
 
     if (options?.schema && options?.configurator) {
       throw new ModuleError('Only initialize ModuleManager with either a Configurator or a Schema, not both');
@@ -63,6 +70,12 @@ export class ModuleManager
 
     /** @type {Configurator} */
     this.#configurator = options?.configurator ?? new Configurator({schema: options?.schema ?? new Schema('object')});
+
+    if (!(this.#configurator.schema instanceof Schema)) {
+      throw new ModuleError(`Configurator must be defined with a valid mutable Schema`);
+    }
+
+
     this.#repo = new ModuleRepo(this.#configurator);
 
     /**
@@ -79,18 +92,37 @@ export class ModuleManager
     this.registerInstance(this.configurator, {lifecycle: false});
   }
 
-  /** @type {Configurator} - only a getter, it's read-only after construction */
+  /**
+   * Get the `Configurator` in use by the `ModuleManager`.
+   *
+   * Only getter access is provided; cannot be changed after construction.
+   *
+   * @type {Configurator}
+   */
   get configurator() {
     return this.#configurator;
   }
 
-  /** @type {SchemaResolver} - convenience getter */
+  /**
+   * Get the `SchemaResolver` that is being used to hold module schemas and reference schemas.
+   *
+   * Only getter access is provided; cannot be changed after construction.
+   *
+   * @type {SchemaResolver}
+   */
   get resolver() {
     return this.#configurator.resolver;
   }
 
-  /** @type {Schema|CompiledSchema} - convenience to get the schema being used by the configurator */
+  /**
+   * Get the top-level `Schema` being built and managed by `ModuleManager`.
+   *
+   * Only getter access is provided; cannot be changed after construction.
+   *
+   * @type {Schema}
+   */
   get schema() {
+    // @ts-ignore - we enforced the correct type
     return this.#configurator.schema;
   }
 

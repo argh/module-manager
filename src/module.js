@@ -5,11 +5,14 @@ import { setTimeout } from 'node:timers/promises';
 
 /** @import {ModuleConstructable, ModuleOptions} from './types.js' */
 
-
+/**
+ * An instance of a `Module` managed by `ModuleManager`.
+ *
+ * Do not construct directly;
+ */
 export class Module
 {
   /**
-   *
    * @param {ModuleConstructable} ModuleClass
    * @param {ModuleOptions} [options]
    * @returns {Module}
@@ -47,6 +50,7 @@ export class Module
    * Construct a module.  Must provide a ModuleClass
    * @param {ModuleConstructable} ModuleClass
    * @param {ModuleOptions} options
+   * @internal
    */
   constructor(ModuleClass, options = {}) {
     this.#ModuleClass = ModuleClass ?? options.ModuleClass;
@@ -89,18 +93,7 @@ export class Module
       return value;
 
     }], SchemaPolicy.PREPEND)
-    /*
-    this.schema.finalizer((value, target, location, options) => {
-      // kind of weird, this stuff feels like it should be done at compilation time
-      this.path = location.path;  // need to make sure this isn't in the schema multiple times!
-      const needsInjection = location.schema.hasChildren && typeof this.ModuleClass.prototype[this.lifecycleInit] !== 'function';
-      this.inject ??= needsInjection;
-      this.config = value;
-      this.compiledSchema = location.schema;
-      return value;
-    })
 
-     */
     this.schema.condition(options.condition ?? (() => (this.instance !== undefined)))
 
     this.initConfig = options.initConfig ?? this._getModuleSetting('config') ?? 'module';
@@ -137,6 +130,11 @@ export class Module
     return this.#ModuleClass;
   }
 
+  /**
+   * Return the module singleton instance (constructing it if necessary)
+   *
+   * @returns {any}
+   */
   getInstance() {
     if (this.instance) {
       return this.instance;
@@ -170,6 +168,7 @@ export class Module
    * @param {ModuleConstructable} ModuleClass
    * @param {string} setting
    * @returns {undefined|any}
+   * @internal
    */
   static getModuleSetting(ModuleClass, setting) {
     let currentClass = ModuleClass;
@@ -197,6 +196,7 @@ export class Module
   /**
    * @param {ModuleConstructable} ModuleClass
    * @returns {string|undefined}
+   * @internal
    */
   static getModuleName(ModuleClass) {
     const moduleName = Module.getModuleSetting(ModuleClass, 'name') ?? ModuleClass?.name;
@@ -238,7 +238,12 @@ export class Module
     return schema;
   }
 
-
+  /**
+   * @param {string} lifecycle
+   * @param {object} options
+   * @returns {Promise<void>}
+   * @internal
+   */
   async callLifecycleMethod(lifecycle, options) {
     const name = `lifecycle${toPascalCase(lifecycle)}`;
     const methodName = this[name] ?? lifecycle;
