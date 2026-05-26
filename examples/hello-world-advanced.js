@@ -107,7 +107,7 @@ class Greeter {
       )
     ,
     // Module registrations - observe that the app doesn't know these exist!
-    definitions: [ FormalGreetingProvider, InformalGreetingProvider ]
+    register: [ FormalGreetingProvider, InformalGreetingProvider ]
   }
 
   /** @type {GreetingProvider} - configurable provider */

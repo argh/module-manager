@@ -83,7 +83,7 @@ class StorageCommand extends CommandModule {
         .meta('description', 'storage command')),
     provides: 'Command',
 
-    definitions: [
+    register: [
       { ModuleClass: StorageListCommand, relative: true },
       { ModuleClass: StorageGetCommand, relative: true },
       { ModuleClass: StoragePutCommand, relative: true },
@@ -158,7 +158,7 @@ class ComputeCommand extends CommandModule {
         .meta('description', 'compute command'))
       .property('watch', new Schema('boolean').meta('advanced', true)),
     provides: 'Command',
-    definitions: [
+    register: [
       { ModuleClass: ComputeCreateCommand, relative: true },
       { ModuleClass: ComputeDestroyCommand, relative: true },
       { ModuleClass: ComputeDescribeCommand, relative: true },
@@ -181,7 +181,7 @@ class CloudApp {
         .property('token', new Schema('string').required().meta('description', 'cloud security token'))
         .property('key', new Schema('string').required().meta('description', 'cloud security key'))
       ),
-    definitions: [
+    register: [
       { ModuleClass: StorageCommand, relative: true },
       { ModuleClass: ComputeCommand, relative: true }
     ]

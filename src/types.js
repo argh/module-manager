@@ -51,7 +51,7 @@ import { Module } from './module.js';
  * @property {boolean} [reload] - True if this module supports hot reloading of configuration.
  * @property {boolean} [managed] - True if the module manager created the module instance (false if pre-instantiated)
  * @property {boolean} [isMain] - True if this module is the main module
- * @property {[ModuleDefinition]} [definitions] - Array of referenced modules (typically internal dependencies) to register
+ * @property {[ModuleDefinition]} [register] - Array of referenced modules (typically internal dependencies) to register
  * @property {[ModuleSelection]} [selections] - Array of module selections to register  fixme
  * @property {"full"|"module"} [initConfig] - Set to "full" to pass the complete configuration to lifecycle methods.  The default is "module" to only pass the module-specific portion.
  * @property {string} [provides] - Service that this module provides; a resolver module will be created to find a matching provider - todo support multiple

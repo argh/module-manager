@@ -6,6 +6,7 @@ import { deepMerge, deepValue } from '@versionzero/configurator/helpers';
 import { ModuleError } from './module-error.js';
 import { Module } from './module.js';
 import { ModuleRepo } from './module-repo.js';
+import { ModuleReference } from "./module-reference.js";
 
 /** @import {ModuleConstructable, ModuleOptions} from './types.js' */
 
@@ -207,7 +208,7 @@ export class ModuleManager
    * @returns {this}
    */
   reference(referenceRequest, options) {
-    const moduleReference = this.#repo.getReference(referenceRequest);
+    const moduleReference = this.#repo.reference(referenceRequest);
 
     if (options?.defaultModuleName !== undefined) {
       moduleReference.defaultModuleName = options.defaultModuleName;
@@ -217,6 +218,27 @@ export class ModuleManager
     }
     return this;
   }
+
+  /**
+   * Get the named ModuleReference.
+   *
+   * @param {string|ModuleConstructable} referenceRequest
+   * @return {ModuleReference|undefined}
+   */
+  getReference(referenceRequest) {
+    return this.#repo.getReference(referenceRequest);
+  }
+
+  /**
+   * Check if the named ModuleReference already exists.
+   *
+   * @param {string|ModuleConstructable} referenceRequest
+   * @returns {boolean}
+   */
+  hasReference(referenceRequest) {
+    return this.#repo.hasReference(referenceRequest);
+  }
+
 
   /**
    * Clear configuration-driven instances and reference resolutions.

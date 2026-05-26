@@ -98,6 +98,21 @@ export class ModuleRepo {
   }
 
   /**
+   * Get the named ModuleReference.
+   *
+   * @param {string|ModuleConstructable} referenceRequest
+   * @return {ModuleReference|undefined}
+   */
+  getReference(referenceRequest) {
+    const referenceName = (typeof referenceRequest === 'string')? referenceRequest : Module.getModuleName(referenceRequest);
+
+    if (typeof referenceName === 'string') {
+      return this.#references.get(referenceName);
+    }
+    throw new ModuleError(`Unable to get "${referenceRequest}" reference`);
+  }
+
+  /**
    * Get or create a ModuleReference.
    *
    * (Use `hasReference` if you want to check for existence in order to prevent
@@ -107,7 +122,7 @@ export class ModuleRepo {
    * @param {object} [options]
    * @returns {ModuleReference}
    */
-  getReference(referenceRequest, options) {
+  reference(referenceRequest, options) {
     const referenceName = (typeof referenceRequest === 'string')? referenceRequest : Module.getModuleName(referenceRequest);
 
     if (typeof referenceName !== 'string') {
@@ -169,11 +184,11 @@ export class ModuleRepo {
     parentSchema.deep();
     parentSchema.property(toCamelCase(moduleName), module.schema);  // idea: what if a module could be a repo, rather than just the schema being the nesting?
 
-    this.getReference(moduleName).addProvider(module);
+    this.reference(moduleName).addProvider(module);
     this.#modules.set(moduleName, module);
 
     for (const provided of module.provides) {
-      const providedReference = this.getReference(provided);
+      const providedReference = this.reference(provided);
       providedReference.addProvider(module);
     }
 
@@ -186,10 +201,10 @@ export class ModuleRepo {
    * @param {Module} module
    */
   #registerInternalModules(module) {
-    if (!Array.isArray(module.definitions)) {
+    if (!Array.isArray(module.register)) {
       return;
     }
-    for (const def of module.definitions) {
+    for (const def of module.register) {
       if (typeof def === 'function') {
         const moduleDefinition = Module.define(def);
         this.register(moduleDefinition);

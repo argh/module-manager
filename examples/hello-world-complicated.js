@@ -71,10 +71,10 @@ class Greeter {
 
   // We could define these modules at the top level, but that would make them feel "global" (e.g. top level names
   // in the command line and environment variables), whereas they are semantically "private" to the `Greeter`.
-  //static moduleDefinitions = [FormalGreetingStyle, InformalGreetingStyle];
+  //static moduleRegister = [FormalGreetingStyle, InformalGreetingStyle];
 
   // So instead, we'll define them as `relative`:
-  static moduleDefinitions = [
+  static moduleRegister = [
     // The `relative` option means these module *configurations* will be injected inside the containing Greeter
     // module instance as camelCase properties (e.g. .formalGreeting).  It is important to understand that this
     // is *not* the instance.  To get the instance injected, you must define a property with a module reference

@@ -65,7 +65,7 @@ class SecretApp {
     schema: s()
       .property('encoding', s('string').default('hex').values(['hex', 'base64']).meta('description', 'encoding to use for data').meta('advanced'))
       .property('command', s('Command').selector().required()),
-    definitions: [
+    register: [
       { ModuleClass: Encrypt, relative: true },
       { ModuleClass: Decrypt, relative: true }
     ]

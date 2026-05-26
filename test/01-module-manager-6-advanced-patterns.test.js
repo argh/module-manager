@@ -24,7 +24,7 @@ describe('ModuleManager - Advanced Patterns', function() {
           schema: new Schema()
             .property('optionB', new Schema('string').default('B'))
             .property('internal', new Schema('Internal')),
-          definitions: [{ModuleClass: InternalModule, provides: 'Internal'}],
+          register: [{ModuleClass: InternalModule, provides: 'Internal'}],
           inject: true,
           provides: 'Helper'
         }
@@ -35,7 +35,7 @@ describe('ModuleManager - Advanced Patterns', function() {
           schema: new Schema()
             .property('optionC', new Schema('string').default('C'))
             .property('helper', new Schema('Helper')),
-          definitions: [HelperModule],
+          register: [HelperModule],
           inject: true,
           isMain: true
         };

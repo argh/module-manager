@@ -73,8 +73,8 @@ export class Module
     this.instance = options.instance;
     this.managed = options.managed ?? this._getModuleSetting('managed') ?? !!options.instance;
     this.reload = options.reload ?? this._getModuleSetting('reload') ?? false;
-    const definitions = options.definitions ?? this._getModuleSetting('definitions') ?? []; //
-    this.definitions = Array.isArray(definitions)? definitions : [];
+    const register = options.register ?? this._getModuleSetting('register') ?? []; //
+    this.register = Array.isArray(register)? register : [];
     //this.selections = options.selections ?? this._getModuleSetting('selections') ?? [];  // fixme
 
     const optionsSchema = (options.schema? Schema.createFromModel(options.schema) : undefined)
@@ -263,7 +263,7 @@ export class Module
   /**
    * @param {string} methodName
    * @param {object} [options]
-   * @return {Promise<void>}
+   * @returns {Promise<void>}
    * @internal
    */
   async callWithTimeout(methodName, options) {
