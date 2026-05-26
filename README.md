@@ -37,49 +37,35 @@ in the first place.
 
 ## Example
 
-Let's write "Hello World" the hard way, but use `ModuleManager` to make it a little less painful:
+Let's write "Hello World" the hard way, splitting functionality across multiple modules,
+but then use `ModuleManager` to make it a little less painful:
 
 ```js title="example.js"
 import { ModuleManager, Schema } from '@versionzero/module-manager';
 
-class GreetingProvider
+class AbstractGreetingProvider
 {
   static moduleProvides = 'Greeting';
-
-  running = false;
 
   getGreeting(capitalize) {
     if (!this.running) { throw new Error('not running'); }
     return capitalize ? this._greeting.toUpperCase() : this._greeting;
   }
-
-  get _greeting() {
-    throw new Error('not implemented');
-  }
-
-  async start() {
-    this.running = true;
-  }
-
-  async stop() {
-    this.running = false;
-  }
+  get _greeting() { throw new Error('not implemented'); }
+  
+  running = false;
+  async start() { this.running = true;  }
+  async stop()  { this.running = false; }
 }
 
-class Formal
-  extends GreetingProvider
+class Formal extends AbstractGreetingProvider
 {
-  get _greeting() {
-    return 'hello';
-  }
+  get _greeting() { return 'hello' }
 }
 
-class Informal
-  extends GreetingProvider
+class Informal extends AbstractGreetingProvider
 {
-  get _greeting() {
-    return 'hi';
-  }
+  get _greeting() { return 'hi' }
 }
 
 class Greeter
@@ -94,7 +80,7 @@ class Greeter
       .property('capitalize',
         new Schema('boolean').default(false)
                              .meta('description', 'flag to request the greeting be capitalized')),
-    references: [Formal, Informal]  // these will get registered...
+    register: [Formal, Informal]  // these will get registered as modules...
   }
   provider;
   capitalize;
@@ -135,13 +121,13 @@ catch (error) {
 ```
 We get automatic configuration management, and module instances dependency-injected where requested:
 
-```aiignore
+```console
 % node welcome.js --help
 Usage: welcome [options]
   --config (-C) [path|-]                    - load configuration from file (or - for stdin)
-  --greeter-provider (-p) <formal|informal> - select a greeting type (required, default:informal)
   --help (-h) [advanced]                    - display help information
   --recipient (-r) [string]                 - (default:world)
+  --greeter-provider (-p) <formal|informal> - select a greeting type (required, default:informal)
   --greeter-capitalize (--gc) [true|false]  - flag to request the greeting be capitalized (default:false)
   
 % node welcome.js -p formal
@@ -162,8 +148,22 @@ Commented example code can be found at <https://github.com/argh/module-manager/t
 
 ## See Also
 `ModuleManager` is a higher-level abstraction built on [`@versionzero/configurator`](https://github.com/argh/configurator)
-which has its own documentation at <https://docs.v0.net/configurator>.
+and [`@versionzero/schema`](https://github.com/argh/schema), which both have their own documentation at
+<https://docs.v0.net/>.
 
 
 ## License
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+Copyright 2026 Version Zero | github.com/argh
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this library except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
