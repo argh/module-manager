@@ -1,6 +1,6 @@
 {
   "name": "@versionzero/module-manager",
-  "version": "0.9.1-main.1",
+  "version": "1.0.0",
   "description": "Configuration, dependency injection, and lifecycle management for modular applications",
   "license": "Apache-2.0",
   "publishConfig": {
