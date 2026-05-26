@@ -3,6 +3,10 @@
   "version": "0.9.1-main.1",
   "description": "Configuration, dependency injection, and lifecycle management for modular applications",
   "license": "Apache-2.0",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
   "author": "Jolly Roger <argh@v0.net> (https://github.com/argh)",
   "repository": {
     "type": "git",
